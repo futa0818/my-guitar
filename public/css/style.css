@@ -1,0 +1,276 @@
+
+/* ==============================
+   My Guitar - Common Style
+============================== */
+
+:root {
+    --bg-main: #111714;
+    --bg-sidebar: #151e19;
+    --bg-card: #1b2620;
+    --bg-hover: #24342a;
+
+    --color-primary: #8fc99b;
+    --color-primary-dark: #5e9b6c;
+
+    --text-main: #f1f5f1;
+    --text-sub: #a0ada3;
+    --text-muted: #69776d;
+
+    --border: #2a382e;
+
+    --font-main: "Helvetica Neue", Arial,
+        "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-main);
+    min-width: 900px;
+    min-height: 100vh;
+}
+
+button,
+input,
+select {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.app-container {
+    display: flex;
+    min-height: 100vh;
+}
+
+/* Sidebar */
+
+.sidebar {
+    width: 245px;
+    min-width: 245px;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border);
+    padding: 30px 20px;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 8px;
+    margin-bottom: 65px;
+}
+
+.logo-icon {
+    width: 43px;
+    height: 43px;
+    background: #294331;
+    color: var(--color-primary);
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: 26px;
+}
+
+.logo h1 {
+    font-size: 19px;
+    letter-spacing: 0.5px;
+}
+
+.logo span {
+    display: block;
+    color: var(--text-muted);
+    font-size: 8px;
+    letter-spacing: 1.2px;
+    margin-top: 4px;
+}
+
+.nav-heading {
+    color: var(--text-muted);
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    margin: 0 10px 15px;
+}
+
+.sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.nav-item {
+    color: var(--text-sub);
+    text-decoration: none;
+    padding: 14px 15px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    font-size: 13px;
+    transition: 0.2s;
+}
+
+.nav-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.nav-item.active {
+    background: #294331;
+    color: var(--color-primary);
+}
+
+.nav-item span {
+    font-size: 19px;
+    width: 20px;
+    text-align: center;
+}
+
+.sidebar-bottom {
+    margin-top: auto;
+}
+
+.sidebar-note {
+    background: #202e24;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 17px;
+    margin-bottom: 22px;
+}
+
+.sidebar-note span {
+    font-size: 25px;
+}
+
+.sidebar-note p {
+    color: var(--color-primary);
+    font-size: 10px;
+    line-height: 1.7;
+    letter-spacing: 1px;
+    margin-top: 9px;
+}
+
+.version {
+    color: var(--text-muted);
+    font-size: 10px;
+    padding-left: 5px;
+}
+
+/* Main */
+
+.main-content {
+    flex: 1;
+    min-width: 0;
+    padding: 35px 55px 20px;
+    max-width: 1800px;
+    margin: 0 auto;
+}
+
+.topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 35px;
+}
+
+.breadcrumb,
+.eyebrow {
+    color: var(--color-primary);
+    font-size: 10px;
+    letter-spacing: 2px;
+    font-weight: 600;
+}
+
+.topbar h2 {
+    font-size: 25px;
+    margin-top: 7px;
+}
+
+.topbar-right {
+    color: var(--text-sub);
+    font-size: 10px;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #80c78c;
+    box-shadow: 0 0 10px #80c78c66;
+}
+
+/* Buttons */
+
+.add-button {
+    background: var(--color-primary);
+    color: #15231a;
+    border: none;
+    padding: 12px 19px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: bold;
+    transition: 0.2s;
+}
+
+.add-button:hover {
+    background: #a8d9b0;
+    transform: translateY(-1px);
+}
+
+.add-button span {
+    font-size: 18px;
+    vertical-align: -2px;
+    margin-right: 5px;
+}
+
+.cancel-button {
+    background: transparent;
+    color: var(--text-sub);
+    border: 1px solid var(--border);
+    padding: 12px 20px;
+    border-radius: 8px;
+}
+
+.cancel-button:hover {
+    background: var(--bg-hover);
+}
+
+/* Footer */
+
+.footer {
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid var(--border);
+    padding-top: 18px;
+    margin-top: 55px;
+    color: var(--text-muted);
+    font-size: 10px;
+    letter-spacing: 1px;
+}
