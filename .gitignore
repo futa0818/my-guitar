@@ -1,0 +1,19 @@
+
+# Node.js
+node_modules/
+
+# SQLite database
+database/*.db
+database/*.db-shm
+database/*.db-wal
+
+# Environment variables
+.env
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
