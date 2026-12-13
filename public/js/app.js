@@ -55,7 +55,7 @@
 
     const metaMap = {
       home: { breadcrumb: "MY LIBRARY / HOME", title: "ホーム" },
-      songs: { breadcrumb: "MY LIBRARY / MY SONGS", title: "マイソング" },
+      songs: { breadcrumb: "", title: "" },
       settings: { breadcrumb: "MY LIBRARY / SETTINGS", title: "設定" }
     };
 

@@ -22,10 +22,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const CHORD_NAME_PATTERN = "[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*";
   const CHORD_NAME_REGEX = new RegExp(`\\[(${CHORD_NAME_PATTERN})\\]`, "g");
-  const LINE_FONT = "16px monospace";
-  const END_SLOT_WIDTH = 24;
-  const measureContext = document.createElement("canvas").getContext("2d");
-  const widthCache = new Map();
+
   const shapes = new Map();
 
   const MIN_SPEED = Number(speedRange?.min) || 10;
@@ -50,22 +47,10 @@ document.addEventListener("DOMContentLoaded", () => {
     window.location.href = `editor.html?id=${encodeURIComponent(songId)}`;
   });
 
-  if (measureContext) measureContext.font = LINE_FONT;
-
   function showError(message) {
     status.textContent = message;
     status.classList.add("is-error");
     lineList.replaceChildren();
-  }
-
-  function characterWidth(character) {
-    if (!widthCache.has(character)) {
-      const width = measureContext
-        ? measureContext.measureText(character).width
-        : 16;
-      widthCache.set(character, width);
-    }
-    return widthCache.get(character);
   }
 
   // 保存形式の [C] などを、歌詞本文とコードの配置位置に分ける。
@@ -90,58 +75,23 @@ document.addEventListener("DOMContentLoaded", () => {
     return { text, chords };
   }
 
-  function getUniqueChordNames(chords) {
-    const names = [];
-    [...chords]
-      .sort((a, b) => a.position - b.position)
-      .forEach(({ name }) => {
-        if (!names.includes(name)) names.push(name);
-      });
-    return names;
-  }
-
-  function createDiagramItem(name) {
-    const item = document.createElement("div");
-    item.className = "play-diagram-item";
-
+  function createChordNode(name) {
     const shape = shapes.get(name);
-    if (shape) {
-      item.appendChild(ChordDiagram.render(shape));
-    } else {
-      item.classList.add("is-unregistered");
-
-      const chordName = document.createElement("strong");
-      chordName.textContent = name;
-
-      const note = document.createElement("span");
-      note.textContent = "押さえ方未登録";
-      item.append(chordName, note);
+    if (shape && window.ChordDiagram && typeof ChordDiagram.render === "function") {
+      return ChordDiagram.render(shape);
     }
 
-    return item;
+    const label = document.createElement("span");
+    label.className = "play-chord-name";
+    label.textContent = name;
+    label.title = `${name}（押さえ方未登録）`;
+    return label;
   }
 
-  function createDiagramStrip(chords) {
-    const strip = document.createElement("div");
-    strip.className = "play-diagram-strip";
-
-    const names = getUniqueChordNames(chords);
-    if (names.length === 0) {
-      strip.hidden = true;
-      return strip;
-    }
-
-    names.forEach(name => strip.appendChild(createDiagramItem(name)));
-    return strip;
-  }
-
-  // 歌詞と同じ monospace フォント・文字幅でコード名の位置を合わせる。
-  function createChordTrack(line) {
-    if (line.chords.length === 0) return null;
-
-    const track = document.createElement("div");
-    track.className = "play-chord-track";
-    track.setAttribute("aria-label", "歌詞上のコード名");
+  // 1文字＝1ブロック（コード図＋その下の文字）で縦セットにして横並びにする
+  function createAlignedSheet(line) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "play-line-content";
 
     const chars = Array.from(line.text);
     const chordsByPosition = new Map();
@@ -152,25 +102,54 @@ document.addEventListener("DOMContentLoaded", () => {
       chordsByPosition.get(chord.position).push(chord.name);
     });
 
-    for (let index = 0; index <= chars.length; index++) {
-      const slot = document.createElement("div");
-      slot.className = "play-chord-slot";
-      slot.style.width = `${index < chars.length
-        ? characterWidth(chars[index])
-        : END_SLOT_WIDTH}px`;
+    for (let index = 0; index < chars.length; index++) {
+      const unit = document.createElement("div");
+      unit.className = "play-token-unit";
+
+      const chordBox = document.createElement("div");
+      chordBox.className = "play-token-chord";
 
       const names = chordsByPosition.get(index) || [];
-      if (names.length > 0) {
-        const label = document.createElement("span");
-        label.className = "play-chord-name";
-        label.textContent = names.join(" / ");
-        slot.appendChild(label);
+      names.forEach(name => {
+        chordBox.appendChild(createChordNode(name));
+      });
+
+      const charBox = document.createElement("div");
+      charBox.className = "play-token-char";
+      if (chars[index] === " ") {
+        charBox.textContent = "␣";
+        charBox.classList.add("is-space");
+        charBox.title = "半角スペース";
+      } else {
+        charBox.textContent = chars[index];
       }
 
-      track.appendChild(slot);
+      unit.append(chordBox, charBox);
+      wrapper.appendChild(unit);
     }
 
-    return track;
+    // 行末にコードが置かれている場合だけ末尾ブロックを追加
+    const endNames = chordsByPosition.get(chars.length) || [];
+    if (endNames.length > 0) {
+      const unit = document.createElement("div");
+      unit.className = "play-token-unit";
+
+      const chordBox = document.createElement("div");
+      chordBox.className = "play-token-chord";
+
+      endNames.forEach(name => {
+        chordBox.appendChild(createChordNode(name));
+      });
+
+      const charBox = document.createElement("div");
+      charBox.className = "play-token-char is-space";
+      charBox.textContent = "end";
+
+      unit.append(chordBox, charBox);
+      wrapper.appendChild(unit);
+    }
+
+    return wrapper;
   }
 
   function createLyricLine(rawLine, index) {
@@ -190,29 +169,12 @@ document.addEventListener("DOMContentLoaded", () => {
     section.textContent = rawLine.section || "歌詞";
     heading.append(number, section);
 
-    const diagramStrip = createDiagramStrip(line.chords);
-
     const scroll = document.createElement("div");
     scroll.className = "play-line-scroll";
 
-    const content = document.createElement("div");
-    content.className = "play-line-content";
-
-    const textWidth = Array.from(line.text)
-      .reduce((sum, character) => sum + characterWidth(character), 0);
-    const contentWidth = Math.ceil(Math.max(textWidth + 26 + END_SLOT_WIDTH, 280));
-    content.style.width = `${contentWidth}px`;
-
-    const chordTrack = createChordTrack(line);
-    if (chordTrack) content.appendChild(chordTrack);
-
-    const lyric = document.createElement("pre");
-    lyric.className = "play-lyric-text";
-    lyric.textContent = line.text || " ";
-    content.appendChild(lyric);
-
+    const content = createAlignedSheet(line);
     scroll.appendChild(content);
-    card.append(heading, diagramStrip, scroll);
+    card.append(heading, scroll);
     return card;
   }
 

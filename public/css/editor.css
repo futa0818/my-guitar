@@ -134,44 +134,62 @@
 .line-scroll {
   width: 100%;
   overflow-x: auto;
-  padding-bottom: 5px;
+  padding-bottom: 6px;
 }
 
 .line-content {
-  width: max-content;
+  display: inline-flex;
+  flex-direction: column;
   min-width: 100%;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #17231b;
+  box-sizing: border-box;
 }
 
-.character-toolbar {
+/* コード／＋ と文字を縦セットにして横並び */
+.line-token-strip {
   display: flex;
   align-items: flex-end;
-  min-height: 38px;
-  padding: 0 13px;
   white-space: nowrap;
 }
 
-.character-slot {
-  position: relative;
-  flex: 0 0 auto;
-  height: 30px;
+.token-unit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 34px;
+  margin-right: 6px;
+  box-sizing: border-box;
+}
+
+.token-chord-box {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
 }
 
 .character-chord-button {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  min-width: 100%;
-  height: 30px;
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 6px;
   border: none;
   border-radius: 5px;
   background: transparent;
   color: #9cae9f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   font-size: 12px;
+  line-height: 1;
   cursor: pointer;
-  overflow: visible;
   white-space: nowrap;
+  box-sizing: border-box;
 }
 
 .character-chord-button:hover {
@@ -180,29 +198,55 @@
 }
 
 .character-chord-button.has-chord {
-  z-index: 1;
   color: #9fe0a9;
   font-weight: bold;
   background: #294331;
-  padding: 0 3px;
+  padding: 0 8px;
+}
+
+.token-char-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 32px;
+  color: var(--text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 18px;
+  line-height: 1;
+  white-space: pre;
+  user-select: none;
+}
+
+.token-char-box.is-end {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.line-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .line-textarea {
-  display: block;
-  box-sizing: border-box;
-  height: 48px;
-  min-height: 48px;
-  padding: 12px;
+  flex: 1;
+  min-width: 240px;
+  height: 40px;
+  min-height: 40px;
+  padding: 9px 12px;
   border: 1px solid var(--border);
   border-radius: 5px;
-  background: #17231b;
+  background: #111a14;
   color: var(--text-main);
-  font-family: monospace;
-  font-size: 16px;
-  line-height: 22px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 15px;
+  line-height: 20px;
   white-space: pre;
   resize: none;
   outline: none;
+  box-sizing: border-box;
 }
 
 .line-textarea:focus {
@@ -353,20 +397,24 @@
   }
 }
 
-/* 歌詞の行の上に並べるコード図 */
+/* 歌詞の行の上に並べるコード譜（コード図一覧） */
 .line-diagrams {
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  margin-bottom: 4px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #17231b;
 }
 
 .diagram-item {
   flex: 0 0 auto;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #17231b;
+  background: #111a14;
   padding: 4px 6px;
   cursor: pointer;
 }

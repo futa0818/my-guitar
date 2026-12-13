@@ -164,32 +164,31 @@ document.addEventListener("DOMContentLoaded", () => {
     return result;
   }
 
-  // 文字幅（px）を、歌詞欄と同じフォントで実測する。
-  const LINE_FONT = "16px monospace";
-  const END_SLOT_WIDTH = 24;
-  const CHORD_AFTER_GAP = 10; // コードを置いた文字の後ろに少し間隔をあける
-  const measureContext = document.createElement("canvas").getContext("2d");
-  measureContext.font = LINE_FONT;
-  const widthCache = new Map();
-
-  function characterWidth(character) {
-    if (!widthCache.has(character)) {
-      widthCache.set(character, measureContext.measureText(character).width);
-    }
-    return widthCache.get(character);
+  function findChordAt(line, index) {
+    return line.chords.find(chord => chord.position === index);
   }
 
-  function hasChordAt(line, index) {
-    return line.chords.some(chord => chord.position === index);
+  function captureScrollPositions() {
+    const map = new Map();
+    lineList.querySelectorAll(".lyric-line").forEach(wrapper => {
+      const idx = Number(wrapper.dataset.lineIndex);
+      const scrollEl = wrapper.querySelector(".line-scroll");
+      if (!Number.isNaN(idx) && scrollEl) {
+        map.set(idx, scrollEl.scrollLeft);
+      }
+    });
+    return map;
   }
 
-  function slotWidthFor(line, index) {
-    const chars = Array.from(line.text);
-    if (index >= chars.length) {
-      return END_SLOT_WIDTH;
-    }
-    const base = characterWidth(chars[index]);
-    return hasChordAt(line, index) ? base + CHORD_AFTER_GAP : base;
+  function restoreScrollPositions(scrollMap) {
+    if (!scrollMap || scrollMap.size === 0) return;
+    lineList.querySelectorAll(".lyric-line").forEach(wrapper => {
+      const idx = Number(wrapper.dataset.lineIndex);
+      const scrollEl = wrapper.querySelector(".line-scroll");
+      if (!Number.isNaN(idx) && scrollEl && scrollMap.has(idx)) {
+        scrollEl.scrollLeft = scrollMap.get(idx);
+      }
+    });
   }
 
   // ==============================
@@ -215,7 +214,7 @@ document.addEventListener("DOMContentLoaded", () => {
     item.type = "button";
     item.addEventListener("click", () => openShapeEditor(name));
 
-    if (shape) {
+    if (shape && window.ChordDiagram && typeof ChordDiagram.render === "function") {
       item.className = "diagram-item";
       item.title = `${name}の押さえ方を編集`;
       item.appendChild(ChordDiagram.render(shape));
@@ -357,23 +356,27 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // 文字の上に＋ボタンを並べる
-  function renderToolbar(line, toolbar) {
-    toolbar.replaceChildren();
+  // 1文字＝1ブロック（コード名/＋ と文字を縦セット）で並べる
+  function renderTokenStrip(line, tokenStrip) {
+    tokenStrip.replaceChildren();
 
     const chars = Array.from(line.text);
 
     for (let i = 0; i <= chars.length; i++) {
-      const slot = document.createElement("div");
-      slot.className = "character-slot";
+      const unit = document.createElement("div");
+      unit.className = "token-unit";
+
+      const chordBox = document.createElement("div");
+      chordBox.className = "token-chord-box";
 
       const button = document.createElement("button");
       button.type = "button";
       button.className = "character-chord-button";
 
-      const chord = line.chords.find(item => item.position === i);
+      const chord = findChordAt(line, i);
 
       if (chord) {
+        // 歌詞のすぐ上は常にコード名のみ表示（コード図は上のコード譜にまとめる）
         button.textContent = chord.name;
         button.classList.add("has-chord");
         button.title = `${chord.name}を変更・削除`;
@@ -384,14 +387,28 @@ document.addEventListener("DOMContentLoaded", () => {
           : `「${chars[i]}」の前にコードを追加`;
       }
 
-      slot.style.width = `${slotWidthFor(line, i)}px`;
-
       button.addEventListener("click", () => {
         openChordPicker(line, i);
       });
 
-      slot.appendChild(button);
-      toolbar.appendChild(slot);
+      chordBox.appendChild(button);
+
+      const charBox = document.createElement("div");
+      charBox.className = "token-char-box";
+
+      if (i < chars.length) {
+        charBox.textContent = chars[i] === " " ? "␣" : chars[i];
+        if (chars[i] === " ") {
+          charBox.classList.add("is-end");
+          charBox.title = "半角スペース";
+        }
+      } else {
+        charBox.textContent = "end";
+        charBox.classList.add("is-end");
+      }
+
+      unit.append(chordBox, charBox);
+      tokenStrip.appendChild(unit);
     }
   }
 
@@ -399,6 +416,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function createLine(line, index) {
     const wrapper = document.createElement("div");
     wrapper.className = "lyric-line";
+    wrapper.dataset.lineIndex = String(index);
 
     const header = document.createElement("div");
     header.className = "line-header";
@@ -479,26 +497,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const content = document.createElement("div");
     content.className = "line-content";
 
-    const toolbar = document.createElement("div");
-    toolbar.className = "character-toolbar";
+    const tokenStrip = document.createElement("div");
+    tokenStrip.className = "line-token-strip";
+
+    const editRow = document.createElement("div");
+    editRow.className = "line-edit-row";
 
     const textarea = document.createElement("textarea");
     textarea.className = "line-textarea";
     textarea.rows = 1;
     textarea.value = line.text;
     textarea.placeholder = "ここに歌詞を入力してください";
-
-    function updateWidth() {
-      const chars = Array.from(line.text);
-      const slotsWidth = chars.reduce(
-        (sum, _, idx) => sum + slotWidthFor(line, idx),
-        0
-      );
-
-      const width = `${Math.ceil(Math.max(slotsWidth + 26 + END_SLOT_WIDTH, 280))}px`;
-      textarea.style.width = width;
-      content.style.width = width;
-    }
 
     textarea.addEventListener("input", () => {
       const oldChars = Array.from(line.text);
@@ -549,16 +558,15 @@ document.addEventListener("DOMContentLoaded", () => {
       line.text = newText;
 
       markDirty();
-      updateWidth();
-      renderToolbar(line, toolbar);
+      renderTokenStrip(line, tokenStrip);
       renderDiagramStrip(line, strip);
       renderShapeList();
     });
 
-    updateWidth();
-    renderToolbar(line, toolbar);
+    renderTokenStrip(line, tokenStrip);
 
-    content.append(toolbar, textarea);
+    editRow.appendChild(textarea);
+    content.append(tokenStrip, editRow);
     scroll.appendChild(content);
     wrapper.append(header, strip, scroll);
 
@@ -566,12 +574,14 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function renderLines() {
+    const scrollMap = captureScrollPositions();
     lineList.replaceChildren();
 
     lines.forEach((line, index) => {
       lineList.appendChild(createLine(line, index));
     });
 
+    restoreScrollPositions(scrollMap);
     renderShapeList();
   }
 

@@ -58,6 +58,18 @@
     gap: 16px;
 }
 
+.stat-action-card {
+    width: 100%;
+    text-align: left;
+    transition: 0.2s;
+}
+
+.stat-action-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-primary-dark);
+    background: var(--bg-hover);
+}
+
 .stat-icon {
     width: 46px;
     height: 46px;

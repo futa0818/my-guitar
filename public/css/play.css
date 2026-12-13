@@ -219,59 +219,91 @@
 .play-line-scroll {
   width: 100%;
   overflow-x: auto;
-  padding-bottom: 5px;
+  padding-bottom: 6px;
 }
 
+/* コード図＋文字を縦セットにして横並び */
 .play-line-content {
-  min-width: 100%;
-}
-
-.play-chord-track {
-  display: flex;
+  display: inline-flex;
   align-items: flex-end;
-  min-height: 34px;
-  padding: 0 13px;
+  min-width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #17231b;
+  box-sizing: border-box;
   white-space: nowrap;
 }
 
-.play-chord-slot {
-  position: relative;
-  flex: 0 0 auto;
-  height: 30px;
+.play-token-unit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 34px;
+  margin-right: 6px;
+  box-sizing: border-box;
+}
+
+.play-token-chord {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+/* 文字の真上に乗せるミニコード図 */
+.play-token-chord .chord-diagram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 4px 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #111a14;
+}
+
+.play-token-chord .chord-diagram svg {
+  width: 68px;
+  height: auto;
+  display: block;
 }
 
 .play-chord-name {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  min-width: 100%;
-  padding: 0 3px;
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
   background: #294331;
   color: #9fe0a9;
-  font-family: monospace;
-  font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 25px;
-  text-align: center;
+  line-height: 1;
   white-space: nowrap;
-  transform: translateX(-50%);
+  box-sizing: border-box;
 }
 
-.play-lyric-text {
-  box-sizing: border-box;
-  min-height: 48px;
-  margin: 0;
-  padding: 12px;
-  overflow: visible;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: #17231b;
+.play-token-char {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 32px;
   color: var(--text-main);
-  font-family: monospace;
-  font-size: 16px;
-  line-height: 22px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 18px;
+  line-height: 1;
   white-space: pre;
+  user-select: none;
+}
+
+.play-token-char.is-space {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .play-empty-message {

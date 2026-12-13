@@ -10,6 +10,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const modal = $("addModal");
   const openButton = $("openAddModal");
+  const homeAddButton = $("homeAddSongButton");
   const emptyAddButton = $("emptyAddButton");
   const closeButton = $("closeAddModal");
   const cancelButton = $("cancelAdd");
@@ -350,6 +351,7 @@ document.addEventListener("DOMContentLoaded", () => {
   app?.initTabs?.({ defaultTab: "home" });
 
   openButton?.addEventListener("click", openModal);
+  homeAddButton?.addEventListener("click", openModal);
   emptyAddButton?.addEventListener("click", openModal);
 
   closeButton?.addEventListener("click", closeModal);
