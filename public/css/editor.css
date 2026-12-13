@@ -1,0 +1,471 @@
+.editor-container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 40px;
+}
+
+.editor-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+
+.editor-header h1 {
+  font-size: 28px;
+  margin-top: 10px;
+}
+
+.editor-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px;
+  margin-bottom: 25px;
+}
+
+.editor-card h2 {
+  font-size: 19px;
+  margin-bottom: 22px;
+}
+
+.editor-card label {
+  display: block;
+  font-size: 13px;
+  margin: 18px 0 9px;
+}
+
+.editor-card input,
+.chord-modal input,
+.chord-modal select {
+  width: 100%;
+  height: 45px;
+  background: #111a14;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 0 12px;
+  color: var(--text-main);
+  font-size: 14px;
+  outline: none;
+}
+
+.editor-card input:focus,
+.chord-modal input:focus,
+.chord-modal select:focus {
+  border-color: var(--color-primary);
+}
+
+.capo-row {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.capo-row input {
+  width: 120px;
+}
+
+.capo-row span {
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.editor-description {
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.8;
+  margin-bottom: 15px;
+}
+
+.editor-example {
+  background: #111a14;
+  border-left: 3px solid var(--color-primary);
+  padding: 15px;
+  margin-bottom: 25px;
+  border-radius: 5px;
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.editor-example strong {
+  color: var(--color-primary);
+}
+
+.editor-example p {
+  margin-top: 5px;
+}
+
+/* 歌詞の行 */
+.line-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lyric-line {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 15px 12px;
+  background: #111a14;
+}
+
+.line-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.line-number {
+  color: var(--text-sub);
+  font-size: 11px;
+}
+
+.delete-line-button {
+  border: none;
+  background: transparent;
+  color: #d98a8a;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.line-scroll {
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 5px;
+}
+
+.line-content {
+  width: max-content;
+  min-width: 100%;
+}
+
+.character-toolbar {
+  display: flex;
+  align-items: flex-end;
+  min-height: 38px;
+  /* 歌詞欄の左余白(12px) + 枠線(1px) に合わせる */
+  padding: 0 13px;
+  white-space: nowrap;
+}
+
+.character-slot {
+  position: relative;
+  flex: 0 0 auto;
+  height: 30px;
+}
+
+.character-chord-button {
+  /* スロット（＝文字1つ分）の中央に置く。コード名が長いときは左右にはみ出す */
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 100%;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #9cae9f;
+  font-size: 12px;
+  cursor: pointer;
+  overflow: visible;
+  white-space: nowrap;
+}
+
+.character-chord-button:hover {
+  background: #294331;
+  color: #fff;
+}
+
+.character-chord-button.has-chord {
+  z-index: 1;
+  color: #9fe0a9;
+  font-weight: bold;
+  background: #294331;
+  padding: 0 3px;
+}
+
+.line-textarea {
+  display: block;
+  box-sizing: border-box;
+  height: 48px;
+  min-height: 48px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #17231b;
+  color: var(--text-main);
+  font-family: monospace;
+  font-size: 16px;
+  line-height: 22px;
+  white-space: pre;
+  resize: none;
+  outline: none;
+}
+
+.line-textarea:focus {
+  border-color: var(--color-primary);
+}
+
+.add-line-button {
+  margin-top: 20px;
+  padding: 12px 18px;
+  border: 1px dashed var(--color-primary);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.add-line-button:hover {
+  background: #294331;
+}
+
+.editor-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.save-button,
+.back-button,
+.cancel-button,
+.apply-chord-button,
+.remove-chord-button {
+  border: none;
+  border-radius: 7px;
+  padding: 13px 22px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.save-button,
+.apply-chord-button {
+  background: var(--color-primary);
+  color: #142018;
+  font-weight: bold;
+}
+
+.back-button,
+.cancel-button {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+}
+
+.remove-chord-button {
+  background: #492727;
+  color: #ffd0d0;
+}
+
+.editor-status {
+  margin-top: 18px;
+  text-align: right;
+  color: var(--color-primary);
+  font-size: 13px;
+}
+
+/* コード選択モーダル */
+.chord-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.chord-modal-overlay[hidden] {
+  display: none;
+}
+
+.chord-modal {
+  width: 100%;
+  max-width: 430px;
+  padding: 25px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #1b2620;
+  box-shadow: 0 20px 70px #0008;
+}
+
+.chord-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.chord-modal-header h2 {
+  font-size: 19px;
+}
+
+.modal-close {
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 26px;
+  cursor: pointer;
+}
+
+.chord-modal label {
+  display: block;
+  margin: 17px 0 8px;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.chord-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 25px;
+}
+
+@media (max-width: 650px) {
+  .editor-container {
+    padding: 20px;
+  }
+
+  .editor-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .editor-card {
+    padding: 18px;
+  }
+
+  .chord-modal-actions {
+    justify-content: stretch;
+  }
+
+  .chord-modal-actions button {
+    flex: 1;
+  }
+}
+
+/* 歌詞の行の上に並べるコード図 */
+.line-diagrams {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+}
+
+.diagram-item {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #17231b;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.diagram-item:hover {
+  border-color: var(--color-primary);
+}
+
+.diagram-missing {
+  min-width: 78px;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-style: dashed;
+  color: var(--text-sub);
+}
+
+.diagram-missing strong {
+  color: var(--text-main);
+  font-size: 14px;
+}
+
+.diagram-missing span {
+  font-size: 10px;
+}
+
+/* 「コードの押さえ方」カード */
+.chord-shape-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.shape-empty {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* 押さえ方の入力用の指板（6列＝6弦〜1弦） */
+.shape-picker {
+  display: grid;
+  grid-template-columns: repeat(6, 46px);
+  justify-content: center;
+  margin: 22px 0 18px;
+}
+
+.shape-marker,
+.shape-cell {
+  position: relative;
+  height: 40px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.shape-marker {
+  height: 32px;
+  border-bottom: 2px solid #4a5d4f;
+}
+
+.shape-picker.is-nut .shape-marker {
+  border-bottom: 5px solid var(--text-main);
+}
+
+.shape-marker:hover,
+.shape-cell:hover {
+  background: #24342a;
+}
+
+.shape-cell {
+  border-bottom: 2px solid #4a5d4f;
+}
+
+/* 弦 */
+.shape-cell::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #6f8274;
+  transform: translateX(-50%);
+}
+
+.shape-dot {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: #142018;
+  font-size: 13px;
+  font-weight: bold;
+  line-height: 26px;
+  text-align: center;
+}

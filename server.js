@@ -1,4 +1,3 @@
-
 const express = require("express");
 const path = require("path");
 const db = require("./database/database");
@@ -6,17 +5,322 @@ const db = require("./database/database");
 const app = express();
 const PORT = 3000;
 
-// JSONデータを受け取れるようにする
 app.use(express.json());
-
-// publicフォルダ内のファイルを公開する
 app.use(express.static(path.join(__dirname, "public")));
 
-// サーバー起動
+// capo 列は schema.sql で定義している（新規DBはそちらで作られる）。
+// capo 列がない古いDBだけ、ここで追加する。列がある場合は何もしない。
+const columns = db.prepare("PRAGMA table_info(songs)").all();
+if (!columns.some(column => column.name === "capo")) {
+  db.exec("ALTER TABLE songs ADD COLUMN capo INTEGER NOT NULL DEFAULT 0");
+  console.log("データベースにカポ列を追加しました。");
+}
+
+// 曲一覧
+app.get("/api/songs", (req, res) => {
+  try {
+    const songs = db.prepare(`
+      SELECT *
+      FROM songs
+      ORDER BY updated_at DESC, id DESC
+    `).all();
+
+    res.json(songs);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "曲一覧を取得できませんでした。" });
+  }
+});
+
+// 曲を1件取得
+app.get("/api/songs/:id", (req, res) => {
+  try {
+    const song = db.prepare(
+      "SELECT * FROM songs WHERE id = ?"
+    ).get(req.params.id);
+
+    if (!song) {
+      return res.status(404).json({ error: "曲が見つかりません。" });
+    }
+
+    const lines = db.prepare(`
+      SELECT * FROM song_lines
+      WHERE song_id = ?
+      ORDER BY sort_order ASC, id ASC
+    `).all(song.id);
+
+    const chords = db.prepare(`
+      SELECT * FROM chord_shapes
+      WHERE song_id = ?
+      ORDER BY id ASC
+    `).all(song.id);
+
+    const strokes = db.prepare(`
+      SELECT * FROM strokes
+      WHERE song_id = ?
+      ORDER BY id ASC
+    `).all(song.id);
+
+    res.json({ ...song, lines, chords, strokes });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "曲を取得できませんでした。" });
+  }
+});
+
+// 曲を新規登録
+app.post("/api/songs", (req, res) => {
+  try {
+    const title = String(req.body.title || "").trim();
+    const artist = String(req.body.artist || "").trim();
+    const capo = Number(req.body.capo);
+
+    if (!title || !artist || req.body.capo === undefined ||
+        req.body.capo === "") {
+      return res.status(400).json({
+        error: "曲名・アーティスト名・カポをすべて入力してください。"
+      });
+    }
+
+    if (!Number.isInteger(capo) || capo < 0 || capo > 12) {
+      return res.status(400).json({
+        error: "カポは0〜12の整数で入力してください。"
+      });
+    }
+
+    const result = db.prepare(`
+      INSERT INTO songs (title, artist, capo)
+      VALUES (?, ?, ?)
+    `).run(title, artist, capo);
+
+    const song = db.prepare(
+      "SELECT * FROM songs WHERE id = ?"
+    ).get(result.lastInsertRowid);
+
+    res.status(201).json(song);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "曲を登録できませんでした。" });
+  }
+});
+
+// 曲情報を更新
+app.put("/api/songs/:id", (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const title = String(req.body.title || "").trim();
+    const artist = String(req.body.artist || "").trim();
+    const capo = Number(req.body.capo);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "IDが不正です。" });
+    }
+
+    if (!title || !artist || req.body.capo === undefined ||
+        req.body.capo === "") {
+      return res.status(400).json({
+        error: "曲名・アーティスト名・カポをすべて入力してください。"
+      });
+    }
+
+    if (!Number.isInteger(capo) || capo < 0 || capo > 12) {
+      return res.status(400).json({
+        error: "カポは0〜12の整数で入力してください。"
+      });
+    }
+
+    const result = db.prepare(`
+      UPDATE songs
+      SET title = ?,
+          artist = ?,
+          capo = ?,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(title, artist, capo, id);
+
+    if (result.changes === 0) {
+      return res.status(404).json({ error: "曲が見つかりません。" });
+    }
+
+    const song = db.prepare(
+      "SELECT * FROM songs WHERE id = ?"
+    ).get(id);
+
+    res.json(song);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "曲を更新できませんでした。" });
+  }
+});
+
+// 押さえ方（コード図）の入力チェック
+// chords が送られてこなければ null を返し、既存の押さえ方は変更しない
+function parseChordShapes(input) {
+  if (input === undefined) return { shapes: null };
+
+  if (!Array.isArray(input) || input.length > 200) {
+    return { error: "コード図の形式が正しくありません。" };
+  }
+
+  const nameRegex = /^[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*$/;
+  const seen = new Set();
+  const shapes = [];
+
+  for (const item of input) {
+    const name = String(item?.chord_name ?? "").trim();
+    const baseFret = Number(item?.base_fret ?? 1);
+    const positions = item?.positions;
+    const fingers = item?.fingers ?? [0, 0, 0, 0, 0, 0];
+
+    const valid =
+      name.length > 0 && name.length <= 12 && nameRegex.test(name) &&
+      Number.isInteger(baseFret) && baseFret >= 1 && baseFret <= 20 &&
+      Array.isArray(positions) && positions.length === 6 &&
+      positions.every(p => Number.isInteger(p) && p >= -1 && p <= 24) &&
+      Array.isArray(fingers) && fingers.length === 6 &&
+      fingers.every(f => Number.isInteger(f) && f >= 0 && f <= 4);
+
+    if (!valid) {
+      return { error: "コード図の内容が正しくありません。" };
+    }
+
+    if (seen.has(name)) continue;
+    seen.add(name);
+
+    shapes.push({ name, baseFret, positions, fingers });
+  }
+
+  return { shapes };
+}
+
+// 曲の基本情報・歌詞・コード位置・コード図をまとめて保存
+app.put("/api/songs/:id/editor", (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const title = String(req.body.title || "").trim();
+    const artist = String(req.body.artist || "").trim();
+    const capo = Number(req.body.capo);
+    const lyrics = req.body.lyrics;
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "曲IDが不正です。" });
+    }
+
+    if (!title || !artist || req.body.capo === undefined ||
+        req.body.capo === "") {
+      return res.status(400).json({
+        error: "曲名・アーティスト名・カポを入力してください。"
+      });
+    }
+
+    if (!Number.isInteger(capo) || capo < 0 || capo > 12) {
+      return res.status(400).json({
+        error: "カポは0〜12の整数で入力してください。"
+      });
+    }
+
+    if (typeof lyrics !== "string") {
+      return res.status(400).json({
+        error: "歌詞の形式が正しくありません。"
+      });
+    }
+
+    const parsed = parseChordShapes(req.body.chords);
+    if (parsed.error) {
+      return res.status(400).json({ error: parsed.error });
+    }
+
+    const existing = db.prepare(
+      "SELECT id FROM songs WHERE id = ?"
+    ).get(id);
+
+    if (!existing) {
+      return res.status(404).json({ error: "曲が見つかりません。" });
+    }
+
+    const saveTransaction = db.transaction(() => {
+      db.prepare(`
+        UPDATE songs
+        SET title = ?,
+            artist = ?,
+            capo = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(title, artist, capo, id);
+
+      // 歌詞
+      db.prepare(
+        "DELETE FROM song_lines WHERE song_id = ?"
+      ).run(id);
+
+      const insertLine = db.prepare(`
+        INSERT INTO song_lines (song_id, section, content, sort_order)
+        VALUES (?, ?, ?, ?)
+      `);
+
+      const lines = lyrics === "" ? [] : lyrics.split(/\r?\n/);
+
+      lines.forEach((line, index) => {
+        insertLine.run(id, "歌詞", line, index);
+      });
+
+      // コード図（いったん全部消して入れ直す）
+      if (parsed.shapes !== null) {
+        db.prepare(
+          "DELETE FROM chord_shapes WHERE song_id = ?"
+        ).run(id);
+
+        const insertShape = db.prepare(`
+          INSERT INTO chord_shapes
+            (song_id, chord_name, shape_name, base_fret, positions, fingers)
+          VALUES (?, ?, NULL, ?, ?, ?)
+        `);
+
+        parsed.shapes.forEach(shape => {
+          insertShape.run(
+            id,
+            shape.name,
+            shape.baseFret,
+            JSON.stringify(shape.positions),
+            JSON.stringify(shape.fingers)
+          );
+        });
+      }
+    });
+
+    saveTransaction();
+
+    res.json({ message: "曲情報・歌詞・コード図を保存しました。" });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      error: "保存に失敗しました。"
+    });
+  }
+});
+// 曲を削除
+app.delete("/api/songs/:id", (req, res) => {
+  try {
+    const result = db.prepare(
+      "DELETE FROM songs WHERE id = ?"
+    ).run(req.params.id);
+
+    if (result.changes === 0) {
+      return res.status(404).json({ error: "曲が見つかりません。" });
+    }
+
+    res.json({ message: "曲を削除しました。" });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "曲を削除できませんでした。" });
+  }
+});
+
 app.listen(PORT, () => {
-    console.log("--------------------------------");
-    console.log("My Guitar サーバー起動成功！");
-    console.log("SQLiteデータベース接続済み！");
-    console.log(`http://localhost:${PORT}`);
-    console.log("--------------------------------");
+  console.log("--------------------------------");
+  console.log("My Guitar サーバー起動成功！");
+  console.log("SQLiteデータベース接続済み！");
+  console.log(`http://localhost:${PORT}`);
+  console.log("--------------------------------");
 });

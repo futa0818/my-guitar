@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>曲の編集 | My Guitar</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/chord-diagram.css"> 
+  <link rel="stylesheet" href="css/editor.css">
+</head>
+<body>
+
+  <main class="editor-container">
+
+    <header class="editor-header">
+      <div>
+        <p class="eyebrow">MY GUITAR / SONG EDITOR</p>
+        <h1>曲を編集する</h1>
+      </div>
+      <button type="button" id="backButton" class="back-button">
+        ← ホームに戻る
+      </button>
+    </header>
+
+    <form id="editorForm">
+
+      <section class="editor-card">
+        <h2>曲の基本情報</h2>
+
+        <label for="editorTitle">曲名 *</label>
+        <input id="editorTitle" type="text" maxlength="100" required>
+
+        <label for="editorArtist">アーティスト名 *</label>
+        <input id="editorArtist" type="text" maxlength="100" required>
+
+        <label for="editorCapo">カポの位置 *</label>
+        <div class="capo-row">
+          <input id="editorCapo" type="number" min="0" max="12" step="1" required>
+          <span>フレット（0はカポなし）</span>
+        </div>
+      </section>
+
+      <section class="editor-card">
+        <h2>歌詞・コード入力</h2>
+
+        <p class="editor-description">
+          まず歌詞を入力してください。文字の上に表示される＋を押すと、その位置にコードを追加できます。
+        </p>
+
+        <div class="editor-example">
+          <strong>使い方</strong>
+          <p>① 歌詞を入力</p>
+          <p>② コードを置きたい文字の上の＋を押す</p>
+          <p>③ コードを選択して追加</p>
+        </div>
+
+        <div id="lineList" class="line-list"></div>
+
+        <button type="button" id="addLineButton" class="add-line-button">
+          ＋ 歌詞の行を追加
+        </button>
+      </section>
+
+      <section class="editor-card">
+        <h2>コードの押さえ方</h2>
+
+        <p class="editor-description">
+          歌詞に使っているコードの押さえ方を登録します。
+          登録すると、各行の歌詞の上にコード図が表示されます。
+          図をクリックすると編集できます。
+        </p>
+
+        <div id="chordShapeList" class="chord-shape-list"></div>
+      </section>
+
+      <div class="editor-actions">
+        <button type="submit" class="save-button" id="saveButton">
+          保存する
+        </button>
+      </div>
+
+      <p id="editorStatus" class="editor-status"></p>
+
+    </form>
+  </main>
+
+  <!-- コード選択モーダル -->
+  <div id="chordModal" class="chord-modal-overlay" hidden>
+    <div class="chord-modal">
+
+      <div class="chord-modal-header">
+        <h2>コードを選択</h2>
+        <button type="button" id="closeChordModal" class="modal-close">×</button>
+      </div>
+
+      <p class="editor-description">
+        選んだコードを歌詞の指定位置に配置します。
+      </p>
+
+      <label for="chordSelect">コード一覧</label>
+      <select id="chordSelect">
+        <optgroup label="メジャー">
+          <option>C</option><option>C#</option><option>D</option>
+          <option>D#</option><option>E</option><option>F</option>
+          <option>F#</option><option>G</option><option>G#</option>
+          <option>A</option><option>A#</option><option>B</option>
+        </optgroup>
+        <optgroup label="マイナー">
+          <option>Am</option><option>A#m</option><option>Bm</option>
+          <option>Cm</option><option>C#m</option><option>Dm</option>
+          <option>D#m</option><option>Em</option><option>Fm</option>
+          <option>F#m</option><option>Gm</option><option>G#m</option>
+        </optgroup>
+        <optgroup label="セブンス">
+          <option>C7</option><option>D7</option><option>E7</option>
+          <option>F7</option><option>G7</option><option>A7</option>
+          <option>B7</option>
+        </optgroup>
+        <optgroup label="その他">
+          <option>Am7</option><option>Bm7</option><option>Cmaj7</option>
+          <option>Dm7</option><option>Em7</option><option>Fmaj7</option>
+          <option>Gmaj7</option><option>Asus4</option><option>Dsus4</option>
+          <option>Gsus4</option>
+        </optgroup>
+      </select>
+
+      <label for="customChord">その他のコード（必要な場合）</label>
+      <input
+        type="text"
+        id="customChord"
+        placeholder="例：C#m7"
+        maxlength="12"
+      >
+
+      <div class="chord-modal-actions">
+        <button type="button" id="removeChordButton" class="remove-chord-button" hidden>
+          このコードを削除
+        </button>
+        <button type="button" id="cancelChordButton" class="cancel-button">
+          キャンセル
+        </button>
+        <button type="button" id="applyChordButton" class="apply-chord-button">
+          コードを追加
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+    <!-- 押さえ方の登録モーダル -->
+  <div id="shapeModal" class="chord-modal-overlay" hidden>
+    <div class="chord-modal">
+
+      <div class="chord-modal-header">
+        <h2 id="shapeModalTitle">押さえ方</h2>
+        <button type="button" id="closeShapeModal" class="modal-close">×</button>
+      </div>
+
+      <label for="shapeBaseFret">開始フレット（セーハ位置が高いときは変更）</label>
+      <input id="shapeBaseFret" type="number" min="1" max="20" step="1" value="1">
+
+      <div id="shapePicker" class="shape-picker"></div>
+
+      <p class="editor-description">
+        上の段の ×／○ は、弾かない弦／開放弦の切り替えです。
+        フレットのマスをクリックすると押さえる位置になり、
+        もう一度クリックするたびに指番号が 1→2→3→4 と変わり、最後は解除されます。
+        （左が6弦、右が1弦）
+      </p>
+
+      <div class="chord-modal-actions">
+        <button type="button" id="removeShapeButton" class="remove-chord-button" hidden>
+          登録を削除
+        </button>
+        <button type="button" id="cancelShapeButton" class="cancel-button">
+          キャンセル
+        </button>
+        <button type="button" id="applyShapeButton" class="apply-chord-button">
+          登録する
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="js/chord-diagram.js"></script>
+  <script src="js/chord-library.js"></script>
+  <script src="js/editor.js"></script>
+</body>
+</html>

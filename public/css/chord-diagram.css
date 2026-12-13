@@ -1,0 +1,56 @@
+/* ==============================
+   My Guitar - コード図
+============================== */
+
+.chord-diagram {
+  display: inline-block;
+  color: var(--text-sub);
+}
+
+.chord-diagram svg {
+  display: block;
+  width: 78px;
+  height: auto;
+}
+
+.cd-title {
+  fill: var(--text-main);
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.cd-line {
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.cd-nut {
+  stroke: var(--text-main);
+  stroke-width: 3;
+}
+
+.cd-mark {
+  fill: currentColor;
+  font-size: 10px;
+}
+
+.cd-open {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+
+.cd-dot {
+  fill: var(--color-primary);
+}
+
+.cd-finger {
+  fill: #142018;
+  font-size: 8px;
+  font-weight: bold;
+}
+
+.cd-base {
+  fill: var(--text-sub);
+  font-size: 8px;
+}

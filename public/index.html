@@ -115,10 +115,14 @@
                         </p>
                     </div>
 
-                    <button class="add-button" id="openAddModal">
-                        <span>＋</span>
-                        新しい曲を追加
-                    </button>
+                    <button
+    type="button"
+    class="add-button"
+    id="openAddModal"
+>
+    <span>＋</span>
+    新しい曲を追加
+</button>
                 </div>
 
                 <!-- 検索 -->
@@ -164,73 +168,101 @@
         </main>
     </div>
 
-    <!-- 新規曲追加モーダル -->
-    <div class="modal-overlay" id="addModal" hidden>
-        <div class="modal">
+    
+<!-- 新規曲追加モーダル -->
+<div class="modal-overlay" id="addModal" hidden>
+    <div class="modal">
 
-            <div class="modal-header">
-                <div>
-                    <p class="eyebrow">NEW SONG</p>
-                    <h2>新しい曲を追加</h2>
-                </div>
-                <button class="close-button" id="closeAddModal"
-                    aria-label="閉じる">×</button>
+        <div class="modal-header">
+            <div>
+                <p class="eyebrow">NEW SONG</p>
+                <h2>新しい曲を追加</h2>
             </div>
 
-            <form id="addSongForm">
+            <button
+                class="close-button"
+                id="closeAddModal"
+                type="button"
+                aria-label="閉じる"
+            >×</button>
+        </div>
 
-                <label for="songTitle">曲名 <span>*</span></label>
+        <form id="addSongForm">
+
+            <!-- 曲名 -->
+            <label for="songTitle">
+                曲名 <span>*必須</span>
+            </label>
+            <input
+                type="text"
+                id="songTitle"
+                name="title"
+                placeholder="例：ドライフラワー"
+                maxlength="100"
+                required
+            >
+
+            <!-- アーティスト名 -->
+            <label for="songArtist">
+                アーティスト名 <span>*必須</span>
+            </label>
+            <input
+                type="text"
+                id="songArtist"
+                name="artist"
+                placeholder="例：優里"
+                maxlength="100"
+                required
+            >
+
+            <!-- カポ -->
+            <label for="songCapo">
+                カポの位置 <span>*必須</span>
+            </label>
+
+            <div class="capo-input-wrapper">
                 <input
-                    type="text"
-                    id="songTitle"
-                    placeholder="例：ドライフラワー"
-                    maxlength="100"
+                    type="number"
+                    id="songCapo"
+                    name="capo"
+                    min="0"
+                    max="12"
+                    step="1"
+                    value="0"
                     required
                 >
+                <span>フレット</span>
+            </div>
 
-                <label for="songArtist">アーティスト名</label>
-                <input
-                    type="text"
-                    id="songArtist"
-                    placeholder="例：優里"
-                    maxlength="100"
-                >
-
-                <label for="songKey">キー</label>
-                <select id="songKey">
-                    <option value="">未設定</option>
-                    <option value="C">C</option>
-                    <option value="C#">C#</option>
-                    <option value="D">D</option>
-                    <option value="D#">D#</option>
-                    <option value="E">E</option>
-                    <option value="F">F</option>
-                    <option value="F#">F#</option>
-                    <option value="G">G</option>
-                    <option value="G#">G#</option>
-                    <option value="A">A</option>
-                    <option value="A#">A#</option>
-                    <option value="B">B</option>
-                </select>
-
-                <div class="modal-actions">
-                    <button type="button" class="cancel-button"
-                        id="cancelAdd">キャンセル</button>
-                    <button type="submit" class="add-button">
-                        曲を追加する
-                    </button>
-                </div>
-
-            </form>
-
-            <p class="modal-notice">
-                ※現在は画面確認用です。正式なデータ保存はSTEP 3で実装します。
+            <p class="form-help">
+                カポを使用しない場合は「0」を入力してください。
+                設定できる範囲は0〜12です。
             </p>
-        </div>
-    </div>
 
-    <script src="js/app.js"></script>
-    <script src="js/home.js"></script>
+            <!-- ボタン -->
+            <div class="modal-actions">
+                <button
+                    type="button"
+                    class="cancel-button"
+                    id="cancelAdd"
+                >
+                    キャンセル
+                </button>
+
+                <button
+                    type="submit"
+                    class="add-button"
+                >
+                    曲を追加する
+                </button>
+            </div>
+
+        </form>
+
+    </div>
+</div>
+<script src="js/app.js"></script>
+<script src="js/home.js"></script>
 
 </body>
 </html>

@@ -1,4 +1,3 @@
-
 {
   "name": "my-guitar",
   "version": "1.0.0",
@@ -8,7 +7,7 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "better-sqlite3": "^12.0.0",
-    "express": "^5.0.0"
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0"
   }
 }

@@ -1,0 +1,346 @@
+/* ==============================
+   My Guitar - 演奏（閲覧）画面
+============================== */
+
+.play-container {
+  width: min(100% - 48px, 1100px);
+  margin: 0 auto;
+  padding: 40px 0 28px;
+}
+
+.play-header,
+.play-section-heading,
+.play-song-card,
+.play-line-heading,
+.play-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.play-header {
+  margin-bottom: 28px;
+}
+
+.play-header h1 {
+  margin-top: 8px;
+  font-size: 28px;
+}
+
+.play-header-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.play-back-button,
+.play-edit-button {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.play-edit-button {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #142018;
+  font-weight: 700;
+}
+
+.play-edit-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.play-back-button:hover {
+  border-color: var(--color-primary);
+}
+
+.play-edit-button:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
+.play-song-card,
+.play-sheet-card {
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--bg-card);
+}
+
+.play-song-card {
+  min-height: 150px;
+  padding: 26px 30px;
+  margin-bottom: 24px;
+}
+
+.play-song-heading h2 {
+  margin-top: 8px;
+  font-size: clamp(22px, 4vw, 30px);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.play-song-artist {
+  margin-top: 7px;
+  color: var(--text-sub);
+  font-size: 14px;
+}
+
+.play-song-meta {
+  min-width: 105px;
+  padding: 13px 17px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  text-align: center;
+}
+
+.play-meta-label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-sub);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.play-song-meta strong {
+  font-size: 14px;
+}
+
+.play-sheet-card {
+  padding: 28px;
+}
+
+.play-section-heading {
+  margin-bottom: 12px;
+}
+
+.play-section-heading h2 {
+  margin-top: 6px;
+  font-size: 20px;
+}
+
+.play-readonly-label {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-sub);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+
+.play-status {
+  margin-bottom: 18px;
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.play-status.is-error {
+  color: #e4a0a0;
+}
+
+.play-line-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.play-lyric-line {
+  min-width: 0;
+  padding: 16px 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #111a14;
+}
+
+.play-line-heading {
+  justify-content: flex-start;
+  margin-bottom: 12px;
+}
+
+.play-line-number {
+  color: var(--text-sub);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.play-line-section {
+  color: var(--color-primary);
+  font-size: 11px;
+}
+
+.play-diagram-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 0 0 12px;
+  margin-bottom: 5px;
+}
+
+.play-diagram-item {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 88px;
+  min-height: 105px;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #17231b;
+}
+
+.play-diagram-item .chord-diagram svg {
+  width: 82px;
+}
+
+.play-diagram-item.is-unregistered {
+  flex-direction: column;
+  gap: 7px;
+  border-style: dashed;
+}
+
+.play-diagram-item.is-unregistered strong {
+  color: var(--text-main);
+  font-size: 16px;
+}
+
+.play-diagram-item.is-unregistered span {
+  color: var(--text-sub);
+  font-size: 10px;
+}
+
+.play-line-scroll {
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 5px;
+}
+
+.play-line-content {
+  min-width: 100%;
+}
+
+.play-chord-track {
+  display: flex;
+  align-items: flex-end;
+  min-height: 34px;
+  padding: 0 13px;
+  white-space: nowrap;
+}
+
+.play-chord-slot {
+  position: relative;
+  flex: 0 0 auto;
+  height: 30px;
+}
+
+.play-chord-name {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  min-width: 100%;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #294331;
+  color: #9fe0a9;
+  font-family: monospace;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 25px;
+  text-align: center;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.play-lyric-text {
+  box-sizing: border-box;
+  min-height: 48px;
+  margin: 0;
+  padding: 12px;
+  overflow: visible;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #17231b;
+  color: var(--text-main);
+  font-family: monospace;
+  font-size: 16px;
+  line-height: 22px;
+  white-space: pre;
+}
+
+.play-empty-message {
+  padding: 26px 10px;
+  color: var(--text-sub);
+  font-size: 13px;
+  line-height: 1.8;
+  text-align: center;
+}
+
+.play-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 28px;
+  color: var(--text-sub);
+  font-size: 10px;
+}
+
+@media (max-width: 650px) {
+  .play-container {
+    width: min(100% - 32px, 1100px);
+    padding-top: 22px;
+  }
+
+  .play-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .play-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .play-song-card {
+    align-items: flex-start;
+    padding: 21px 18px;
+  }
+
+  .play-song-meta {
+    min-width: 82px;
+    padding: 11px 10px;
+  }
+
+  .play-sheet-card {
+    padding: 19px 14px;
+  }
+
+  .play-lyric-line {
+    padding: 13px 10px 15px;
+  }
+
+  .play-footer {
+    flex-direction: column;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 380px) {
+  .play-song-card {
+    gap: 10px;
+  }
+
+  .play-song-meta {
+    min-width: 70px;
+  }
+
+  .play-song-meta strong {
+    font-size: 12px;
+  }
+}

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="My Guitar - 演奏用コード譜">
+  <title>演奏 | My Guitar</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/chord-diagram.css">
+  <link rel="stylesheet" href="css/play.css">
+</head>
+<body>
+  <main class="play-container">
+    <header class="play-header">
+      <div>
+        <p class="eyebrow">MY GUITAR / SONG VIEWER</p>
+        <h1>演奏する</h1>
+      </div>
+      <div class="play-header-actions">
+        <button type="button" id="backButton" class="play-back-button">
+          ← ホームに戻る
+        </button>
+        <button type="button" id="editButton" class="play-edit-button" disabled>
+          編集
+        </button>
+      </div>
+    </header>
+
+    <section class="play-song-card" aria-labelledby="songTitle">
+      <div class="play-song-heading">
+        <p class="eyebrow">NOW PLAYING</p>
+        <h2 id="songTitle">読み込み中...</h2>
+        <p id="songArtist" class="play-song-artist"></p>
+      </div>
+      <div class="play-song-meta">
+        <span class="play-meta-label">CAPO</span>
+        <strong id="songCapo">—</strong>
+      </div>
+    </section>
+
+    <section class="play-sheet-card" aria-labelledby="lyricsHeading">
+      <div class="play-section-heading">
+        <div>
+          <p class="eyebrow">YOUR SONG SHEET</p>
+          <h2 id="lyricsHeading">コード譜</h2>
+        </div>
+        <p class="play-readonly-label">READ ONLY</p>
+      </div>
+
+      <p id="playStatus" class="play-status" role="status" aria-live="polite">
+        曲を読み込んでいます...
+      </p>
+      <div id="lineList" class="play-line-list" aria-live="polite"></div>
+    </section>
+
+    <footer class="play-footer">
+      <p>My Guitar © 2026</p>
+      <p>YOUR PERSONAL GUITAR SONGBOOK</p>
+    </footer>
+  </main>
+
+  <script src="js/chord-diagram.js"></script>
+  <script src="js/play.js"></script>
+</body>
+</html>
