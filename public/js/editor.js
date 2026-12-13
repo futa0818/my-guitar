@@ -246,6 +246,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function renderShapeList() {
+    if (!shapeList) return;
     shapeList.replaceChildren();
 
     const names = [];

@@ -40,7 +40,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   $("backButton").addEventListener("click", () => {
-    window.location.href = "/";
+    window.location.href = "/#songs";
   });
 
   editButton.addEventListener("click", () => {

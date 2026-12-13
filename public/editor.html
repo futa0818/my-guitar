@@ -36,30 +36,7 @@
         <label for="editorCapo">カポの位置 *</label>
         <div class="capo-row">
           <input id="editorCapo" type="number" min="0" max="12" step="1" required>
-          <span>フレット（0はカポなし）</span>
         </div>
-      </section>
-
-      <section class="editor-card">
-        <h2>ストローク（リズムパターン）</h2>
-        <p class="editor-description">
-          ↓（ダウン）・↑（アップ）を組み合わせてリズムパターンを入力します。
-        </p>
-
-        <div class="stroke-buttons" role="group" aria-label="ストローク記号の挿入">
-          <button type="button" class="stroke-chip" data-token="↓">＋ ↓</button>
-          <button type="button" class="stroke-chip" data-token="↑">＋ ↑</button>
-          <button type="button" class="stroke-chip" data-token=" ">＋ 空白</button>
-          <button type="button" id="clearStrokeButton" class="stroke-chip">クリア</button>
-        </div>
-
-        <label for="editorStroke">リズムパターン</label>
-        <input
-          id="editorStroke"
-          type="text"
-          maxlength="100"
-          placeholder="例：↓ ↓ ↑ ↓ ↑"
-        >
       </section>
 
       <section class="editor-card">
@@ -69,30 +46,11 @@
           まず歌詞を入力してください。文字の上に表示される＋を押すと、その位置にコードを追加できます。
         </p>
 
-        <div class="editor-example">
-          <strong>使い方</strong>
-          <p>① 歌詞を入力</p>
-          <p>② コードを置きたい文字の上の＋を押す</p>
-          <p>③ コードを選択して追加</p>
-        </div>
-
         <div id="lineList" class="line-list"></div>
 
         <button type="button" id="addLineButton" class="add-line-button">
           ＋ 歌詞の行を追加
         </button>
-      </section>
-
-      <section class="editor-card">
-        <h2>コードの押さえ方</h2>
-
-        <p class="editor-description">
-          歌詞に使っているコードの押さえ方を登録します。
-          登録すると、各行の歌詞の上にコード図が表示されます。
-          図をクリックすると編集できます。
-        </p>
-
-        <div id="chordShapeList" class="chord-shape-list"></div>
       </section>
 
       <div class="editor-actions">

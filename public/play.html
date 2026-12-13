@@ -11,21 +11,6 @@
 </head>
 <body>
   <main class="play-container">
-    <header class="play-header">
-      <div>
-        <p class="eyebrow">MY GUITAR / SONG VIEWER</p>
-        <h1>演奏する</h1>
-      </div>
-      <div class="play-header-actions">
-        <button type="button" id="backButton" class="play-back-button">
-          ← ホームに戻る
-        </button>
-        <button type="button" id="editButton" class="play-edit-button" disabled>
-          編集
-        </button>
-      </div>
-    </header>
-
     <section class="play-song-card" aria-labelledby="songTitle">
       <div class="play-song-heading">
         <p class="eyebrow">NOW PLAYING</p>
@@ -57,12 +42,24 @@
       <div id="lineList" class="play-line-list" aria-live="polite"></div>
     </section>
 
-    <footer class="play-footer">
-      <p>My Guitar © 2026</p>
-      <p>YOUR PERSONAL GUITAR SONGBOOK</p>
-    </footer>
-
     <div class="play-autoscroll-bar" role="region" aria-label="自動スクロール操作">
+      <button
+        type="button"
+        id="backButton"
+        class="play-autoscroll-action"
+      >
+        マイソングに戻る
+      </button>
+
+      <button
+        type="button"
+        id="editButton"
+        class="play-autoscroll-action"
+        disabled
+      >
+        編集
+      </button>
+
       <button
         type="button"
         id="autoScrollToggle"
@@ -73,15 +70,6 @@
       </button>
 
       <div class="play-autoscroll-speed">
-        <span class="play-autoscroll-label">速度</span>
-        <button
-          type="button"
-          id="speedDownButton"
-          class="play-autoscroll-step"
-          aria-label="スクロール速度を下げる"
-        >
-          −
-        </button>
         <input
           type="range"
           id="speedRange"
@@ -92,15 +80,6 @@
           value="40"
           aria-label="スクロール速度（px/秒）"
         >
-        <button
-          type="button"
-          id="speedUpButton"
-          class="play-autoscroll-step"
-          aria-label="スクロール速度を上げる"
-        >
-          ＋
-        </button>
-        <span id="speedValue" class="play-autoscroll-value">40 px/s</span>
       </div>
 
       <button

@@ -1,5 +1,5 @@
 /* ==============================
-   My Guitar - コード図（SVG）
+   My Guitar - コード図（SVG・横向き／左90度回転）
    positions: 6弦→1弦の順。-1=ミュート, 0=開放, 1以上=フレット番号
    fingers  : 6弦→1弦の順。0=指番号なし, 1〜4=指番号
 ============================== */
@@ -10,10 +10,10 @@
   const STRING_COUNT = 6;
   const FRET_COUNT = 5;
 
-  const X0 = 20;         // 6弦のx座標
-  const STRING_GAP = 10; // 弦の間隔
-  const Y0 = 32;         // 指板の上端
-  const FRET_GAP = 12;   // フレットの間隔
+  const X0 = 26;         // ナット（指板左端）のx座標
+  const FRET_GAP = 13;   // フレットの間隔（横方向）
+  const Y0 = 24;         // 1弦（上端）のy座標
+  const STRING_GAP = 10; // 弦の間隔（縦方向）
 
   function svgEl(name, attrs) {
     const el = document.createElementNS("http://www.w3.org/2000/svg", name);
@@ -54,58 +54,60 @@
     };
   }
 
-  // コード図を作って返す
+  // コード図を作って返す（反時計回り90度回転：上が1弦・下が6弦、左がナット）
   function render(shape) {
     const wrapper = document.createElement("div");
     wrapper.className = "chord-diagram";
 
     const svg = svgEl("svg", {
-      viewBox: "0 0 90 100",
+      viewBox: "0 0 105 92",
       role: "img",
       "aria-label": `${shape.chord_name} のコード図`
     });
 
-    const gridRight = X0 + STRING_GAP * (STRING_COUNT - 1);
-    const gridBottom = Y0 + FRET_GAP * FRET_COUNT;
+    const gridRight = X0 + FRET_GAP * FRET_COUNT;
+    const gridBottom = Y0 + STRING_GAP * (STRING_COUNT - 1);
 
-    // コード名
+    // コード名（上部中央に正立表示）
     const title = svgEl("text", {
       x: (X0 + gridRight) / 2,
-      y: 12,
+      y: 13,
       "text-anchor": "middle",
       class: "cd-title"
     });
     title.textContent = shape.chord_name;
     svg.appendChild(title);
 
-    // フレット線（1フレットの上線は、開始位置が1のときナット）
+    // フレット線（縦線：1フレット左端は開始位置が1のときナット）
     for (let r = 0; r <= FRET_COUNT; r++) {
       const isNut = r === 0 && shape.base_fret === 1;
       svg.appendChild(svgEl("line", {
-        x1: X0,
-        x2: gridRight,
-        y1: Y0 + r * FRET_GAP,
-        y2: Y0 + r * FRET_GAP,
+        x1: X0 + r * FRET_GAP,
+        x2: X0 + r * FRET_GAP,
+        y1: Y0,
+        y2: gridBottom,
         class: isNut ? "cd-line cd-nut" : "cd-line"
       }));
     }
 
-    // 弦
+    // 弦（横線：s=0が6弦→一番下、s=5が1弦→一番上）
     for (let s = 0; s < STRING_COUNT; s++) {
+      const y = gridBottom - s * STRING_GAP;
       svg.appendChild(svgEl("line", {
-        x1: X0 + s * STRING_GAP,
-        x2: X0 + s * STRING_GAP,
-        y1: Y0,
-        y2: gridBottom,
+        x1: X0,
+        x2: gridRight,
+        y1: y,
+        y2: y,
         class: "cd-line"
       }));
     }
 
-    // 開始フレット番号
+    // 開始フレット番号（指板の下側・1フレット目の下に表示）
     if (shape.base_fret > 1) {
       const label = svgEl("text", {
-        x: gridRight + 5,
-        y: Y0 + FRET_GAP / 2 + 3,
+        x: X0 + FRET_GAP / 2,
+        y: gridBottom + 12,
+        "text-anchor": "middle",
         class: "cd-base"
       });
       label.textContent = `${shape.base_fret}fr`;
@@ -114,12 +116,12 @@
 
     // ×・○・押さえる位置
     shape.positions.forEach((position, s) => {
-      const x = X0 + s * STRING_GAP;
+      const y = gridBottom - s * STRING_GAP;
 
       if (position === -1) {
         const mark = svgEl("text", {
-          x,
-          y: 27,
+          x: 15,
+          y: y + 3.5,
           "text-anchor": "middle",
           class: "cd-mark"
         });
@@ -130,8 +132,8 @@
 
       if (position === 0) {
         svg.appendChild(svgEl("circle", {
-          cx: x,
-          cy: 24,
+          cx: 15,
+          cy: y,
           r: 3.2,
           class: "cd-open"
         }));
@@ -141,11 +143,11 @@
       const row = position - shape.base_fret;
       if (row < 0 || row >= FRET_COUNT) return; // 表示範囲外
 
-      const cy = Y0 + row * FRET_GAP + FRET_GAP / 2;
+      const cx = X0 + row * FRET_GAP + FRET_GAP / 2;
 
       svg.appendChild(svgEl("circle", {
-        cx: x,
-        cy,
+        cx,
+        cy: y,
         r: 4.6,
         class: "cd-dot"
       }));
@@ -153,8 +155,8 @@
       const finger = shape.fingers[s];
       if (finger > 0) {
         const text = svgEl("text", {
-          x,
-          y: cy + 2.8,
+          x: cx,
+          y: y + 2.8,
           "text-anchor": "middle",
           class: "cd-finger"
         });

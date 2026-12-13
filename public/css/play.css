@@ -330,8 +330,8 @@
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: min(100% - 32px, 680px);
+  gap: 10px;
+  width: min(100% - 24px, 760px);
   padding: 10px 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -342,7 +342,10 @@
 }
 
 .play-autoscroll-toggle {
-  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
   padding: 0 14px;
   border: 1px solid var(--color-primary);
   border-radius: 7px;
@@ -352,6 +355,32 @@
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.play-autoscroll-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.play-autoscroll-action:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--bg-hover);
+}
+
+.play-autoscroll-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .play-autoscroll-toggle.is-playing {
@@ -379,42 +408,19 @@
   white-space: nowrap;
 }
 
-.play-autoscroll-step {
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-card);
-  color: var(--text-main);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.play-autoscroll-step:hover,
-.play-autoscroll-reset:hover {
-  border-color: var(--color-primary);
-}
-
 .play-autoscroll-range {
   flex: 1 1 auto;
-  min-width: 72px;
+  min-width: 60px;
   accent-color: var(--color-primary);
   cursor: pointer;
 }
 
-.play-autoscroll-value {
-  min-width: 66px;
-  color: var(--text-main);
-  font-family: monospace;
-  font-size: 12px;
-  text-align: right;
-  white-space: nowrap;
-}
-
 .play-autoscroll-reset {
-  min-height: 34px;
-  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--bg-card);
@@ -422,6 +428,10 @@
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.play-autoscroll-reset:hover {
+  border-color: var(--color-primary);
 }
 
 @media (max-width: 650px) {
@@ -470,8 +480,15 @@
     padding: 10px 12px;
   }
 
+  .play-autoscroll-toggle,
+  .play-autoscroll-action,
+  .play-autoscroll-reset {
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
   .play-autoscroll-speed {
-    order: 3;
+    order: 4;
     width: 100%;
     flex: none;
   }
