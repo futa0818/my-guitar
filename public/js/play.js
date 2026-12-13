@@ -8,6 +8,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const titleElement = $("songTitle");
   const artistElement = $("songArtist");
   const capoElement = $("songCapo");
+  const myCapoElement = $("songMyCapo");
   const strokeElement = $("songStroke");
   const lineList = $("lineList");
   const status = $("playStatus");
@@ -51,6 +52,12 @@ document.addEventListener("DOMContentLoaded", () => {
     status.textContent = message;
     status.classList.add("is-error");
     lineList.replaceChildren();
+  }
+
+  function formatCapoLabel(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return "—";
+    return num === 0 ? "なし" : `${num} フレット`;
   }
 
   // 保存形式の [C] などを、歌詞本文とコードの配置位置に分ける。
@@ -305,9 +312,10 @@ document.addEventListener("DOMContentLoaded", () => {
     stopAutoScroll();
     titleElement.textContent = song.title || "曲名未設定";
     artistElement.textContent = song.artist || "アーティスト未設定";
-    capoElement.textContent = Number(song.capo) === 0
-      ? "なし"
-      : `${song.capo} フレット`;
+    capoElement.textContent = formatCapoLabel(song.capo ?? 0);
+    if (myCapoElement) {
+      myCapoElement.textContent = formatCapoLabel(song.my_capo ?? song.capo ?? 0);
+    }
 
     if (strokeElement) {
       const strokeRow = Array.isArray(song.strokes) ? song.strokes[0] : null;
@@ -333,7 +341,7 @@ document.addEventListener("DOMContentLoaded", () => {
       empty.className = "play-empty-message";
       empty.textContent = "歌詞・コードがまだ登録されていません。「編集」から追加できます。";
       lineList.appendChild(empty);
-      status.textContent = "曲を表示しました。";
+      status.textContent = "";
       return;
     }
 
@@ -341,7 +349,7 @@ document.addEventListener("DOMContentLoaded", () => {
       lineList.appendChild(createLyricLine(line, index));
     });
 
-    status.textContent = "曲を表示しました。コード譜は閲覧専用です。";
+    status.textContent = "";
   }
 
   async function loadSong() {
@@ -360,6 +368,7 @@ document.addEventListener("DOMContentLoaded", () => {
       titleElement.textContent = "曲を読み込めませんでした";
       artistElement.textContent = "";
       capoElement.textContent = "—";
+      if (myCapoElement) myCapoElement.textContent = "—";
       if (strokeElement) strokeElement.textContent = "—";
       editButton.disabled = true;
       if (autoScrollToggle) autoScrollToggle.disabled = true;

@@ -6,6 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const titleInput = document.getElementById("editorTitle");
   const artistInput = document.getElementById("editorArtist");
   const capoInput = document.getElementById("editorCapo");
+  const myCapoInput = document.getElementById("editorMyCapo");
   const strokeInput = document.getElementById("editorStroke");
   const clearStrokeButton = document.getElementById("clearStrokeButton");
   const lineList = document.getElementById("lineList");
@@ -45,8 +46,8 @@ document.addEventListener("DOMContentLoaded", () => {
       saveButton.textContent = "保存中...";
       return;
     }
-    saveButton.disabled = !isDirty;
-    saveButton.textContent = isDirty ? "保存する" : "変更なし";
+    saveButton.disabled = false;
+    saveButton.textContent = isDirty ? "保存する" : "弾き語る";
   }
 
   function markDirty() {
@@ -80,7 +81,7 @@ document.addEventListener("DOMContentLoaded", () => {
     location.href = "/";
   });
 
-  [titleInput, artistInput, capoInput, strokeInput].forEach(input => {
+  [titleInput, artistInput, capoInput, myCapoInput, strokeInput].forEach(input => {
     if (!input) return;
     input.addEventListener("input", () => {
       markDirty();
@@ -234,15 +235,25 @@ document.addEventListener("DOMContentLoaded", () => {
     return item;
   }
 
-  function renderDiagramStrip(line, strip) {
-    strip.replaceChildren();
-
-    const names = uniqueChordNames(line.chords);
-    strip.hidden = names.length === 0;
-
-    names.forEach(name => {
-      strip.appendChild(createDiagramItem(name));
+  function createAboveChordDiagram(name) {
+    const shape = shapes.get(name);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "token-above-diagram";
+    btn.title = `${name}の押さえ方を編集`;
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openShapeEditor(name);
     });
+
+    if (shape && window.ChordDiagram && typeof ChordDiagram.render === "function") {
+      btn.appendChild(ChordDiagram.render(shape));
+    } else {
+      btn.classList.add("is-missing");
+      btn.textContent = "＋図";
+    }
+
+    return btn;
   }
 
   function renderShapeList() {
@@ -357,7 +368,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // 1文字＝1ブロック（コード名/＋ と文字を縦セット）で並べる
+  // 1文字＝1ブロック（上にコード図、その下にコード名/＋、一番下に文字）を縦セットにして並べる
   function renderTokenStrip(line, tokenStrip) {
     tokenStrip.replaceChildren();
 
@@ -377,7 +388,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const chord = findChordAt(line, i);
 
       if (chord) {
-        // 歌詞のすぐ上は常にコード名のみ表示（コード図は上のコード譜にまとめる）
+        chordBox.appendChild(createAboveChordDiagram(chord.name));
         button.textContent = chord.name;
         button.classList.add("has-chord");
         button.title = `${chord.name}を変更・削除`;
@@ -488,10 +499,6 @@ document.addEventListener("DOMContentLoaded", () => {
     actions.append(upButton, downButton, duplicateButton, deleteButton);
     header.append(number, actions);
 
-    const strip = document.createElement("div");
-    strip.className = "line-diagrams";
-    renderDiagramStrip(line, strip);
-
     const scroll = document.createElement("div");
     scroll.className = "line-scroll";
 
@@ -560,7 +567,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
       markDirty();
       renderTokenStrip(line, tokenStrip);
-      renderDiagramStrip(line, strip);
       renderShapeList();
     });
 
@@ -569,7 +575,7 @@ document.addEventListener("DOMContentLoaded", () => {
     editRow.appendChild(textarea);
     content.append(tokenStrip, editRow);
     scroll.appendChild(content);
-    wrapper.append(header, strip, scroll);
+    wrapper.append(header, scroll);
 
     return wrapper;
   }
@@ -766,6 +772,9 @@ document.addEventListener("DOMContentLoaded", () => {
       titleInput.value = song.title || "";
       artistInput.value = song.artist || "";
       capoInput.value = song.capo ?? 0;
+      if (myCapoInput) {
+        myCapoInput.value = song.my_capo ?? song.capo ?? 0;
+      }
 
       if (strokeInput) {
         const firstStroke = Array.isArray(song.strokes) ? song.strokes[0] : null;
@@ -801,20 +810,33 @@ document.addEventListener("DOMContentLoaded", () => {
   form.addEventListener("submit", async event => {
     event.preventDefault();
 
+    if (!isDirty) {
+      location.href = `play.html?id=${encodeURIComponent(songId)}`;
+      return;
+    }
+
     const title = titleInput.value.trim();
     const artist = artistInput.value.trim();
     const capoText = capoInput.value.trim();
     const capo = Number(capoText);
+    const myCapoText = myCapoInput ? myCapoInput.value.trim() : capoText;
+    const myCapo = Number(myCapoText);
     const stroke = strokeInput ? strokeInput.value.trim() : "";
 
-    if (!title || !artist || capoText === "") {
-      alert("曲名・アーティスト名・カポを入力してください。");
+    if (!title || !artist || capoText === "" || (myCapoInput && myCapoText === "")) {
+      alert("曲名・アーティスト名・原曲のカポ・自分のカポを入力してください。");
       return;
     }
 
     if (!Number.isInteger(capo) || capo < 0 || capo > 12) {
-      alert("カポは0〜12の整数で入力してください。");
+      alert("原曲のカポは0〜12の整数で入力してください。");
       capoInput.focus();
+      return;
+    }
+
+    if (!Number.isInteger(myCapo) || myCapo < 0 || myCapo > 12) {
+      alert("自分のカポは0〜12の整数で入力してください。");
+      myCapoInput?.focus();
       return;
     }
 
@@ -841,6 +863,7 @@ document.addEventListener("DOMContentLoaded", () => {
           title,
           artist,
           capo,
+          my_capo: myCapo,
           stroke,
           lyrics,
           chords

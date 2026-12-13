@@ -8,12 +8,27 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
-// capo 列は schema.sql で定義している（新規DBはそちらで作られる）。
-// capo 列がない古いDBだけ、ここで追加する。列がある場合は何もしない。
+// capo / my_capo 列は schema.sql で定義している（新規DBはそちらで作られる）。
+// 列がない古いDBだけ、ここで追加する。列がある場合は何もしない。
 const columns = db.prepare("PRAGMA table_info(songs)").all();
 if (!columns.some(column => column.name === "capo")) {
   db.exec("ALTER TABLE songs ADD COLUMN capo INTEGER NOT NULL DEFAULT 0");
   console.log("データベースにカポ列を追加しました。");
+}
+if (!columns.some(column => column.name === "my_capo")) {
+  db.exec("ALTER TABLE songs ADD COLUMN my_capo INTEGER NOT NULL DEFAULT 0");
+  console.log("データベースに自分のカポ列を追加しました。");
+}
+
+function parseCapoValue(rawValue, fallbackValue = 0) {
+  if (rawValue === undefined || rawValue === null || rawValue === "") {
+    return fallbackValue;
+  }
+  const parsed = Number(rawValue);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 12) {
+    return null;
+  }
+  return parsed;
 }
 
 // 曲一覧
@@ -61,7 +76,13 @@ app.get("/api/songs/:id", (req, res) => {
       ORDER BY id ASC
     `).all(song.id);
 
-    res.json({ ...song, lines, chords, strokes });
+    res.json({
+      ...song,
+      my_capo: song.my_capo ?? song.capo ?? 0,
+      lines,
+      chords,
+      strokes
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "曲を取得できませんでした。" });
@@ -74,6 +95,7 @@ app.post("/api/songs", (req, res) => {
     const title = String(req.body.title || "").trim();
     const artist = String(req.body.artist || "").trim();
     const capo = Number(req.body.capo);
+    const myCapo = parseCapoValue(req.body.my_capo, capo);
 
     if (!title || !artist || req.body.capo === undefined ||
         req.body.capo === "") {
@@ -84,14 +106,20 @@ app.post("/api/songs", (req, res) => {
 
     if (!Number.isInteger(capo) || capo < 0 || capo > 12) {
       return res.status(400).json({
-        error: "カポは0〜12の整数で入力してください。"
+        error: "原曲のカポは0〜12の整数で入力してください。"
+      });
+    }
+
+    if (myCapo === null) {
+      return res.status(400).json({
+        error: "自分のカポは0〜12の整数で入力してください。"
       });
     }
 
     const result = db.prepare(`
-      INSERT INTO songs (title, artist, capo)
-      VALUES (?, ?, ?)
-    `).run(title, artist, capo);
+      INSERT INTO songs (title, artist, capo, my_capo)
+      VALUES (?, ?, ?, ?)
+    `).run(title, artist, capo, myCapo);
 
     const song = db.prepare(
       "SELECT * FROM songs WHERE id = ?"
@@ -111,6 +139,7 @@ app.put("/api/songs/:id", (req, res) => {
     const title = String(req.body.title || "").trim();
     const artist = String(req.body.artist || "").trim();
     const capo = Number(req.body.capo);
+    const myCapo = parseCapoValue(req.body.my_capo, capo);
 
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({ error: "IDが不正です。" });
@@ -125,7 +154,13 @@ app.put("/api/songs/:id", (req, res) => {
 
     if (!Number.isInteger(capo) || capo < 0 || capo > 12) {
       return res.status(400).json({
-        error: "カポは0〜12の整数で入力してください。"
+        error: "原曲のカポは0〜12の整数で入力してください。"
+      });
+    }
+
+    if (myCapo === null) {
+      return res.status(400).json({
+        error: "自分のカポは0〜12の整数で入力してください。"
       });
     }
 
@@ -134,9 +169,10 @@ app.put("/api/songs/:id", (req, res) => {
       SET title = ?,
           artist = ?,
           capo = ?,
+          my_capo = ?,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(title, artist, capo, id);
+    `).run(title, artist, capo, myCapo, id);
 
     if (result.changes === 0) {
       return res.status(404).json({ error: "曲が見つかりません。" });
@@ -218,6 +254,7 @@ app.put("/api/songs/:id/editor", (req, res) => {
     const title = String(req.body.title || "").trim();
     const artist = String(req.body.artist || "").trim();
     const capo = Number(req.body.capo);
+    const myCapo = parseCapoValue(req.body.my_capo, capo);
     const lyrics = req.body.lyrics;
 
     if (!Number.isInteger(id) || id <= 0) {
@@ -233,7 +270,13 @@ app.put("/api/songs/:id/editor", (req, res) => {
 
     if (!Number.isInteger(capo) || capo < 0 || capo > 12) {
       return res.status(400).json({
-        error: "カポは0〜12の整数で入力してください。"
+        error: "原曲のカポは0〜12の整数で入力してください。"
+      });
+    }
+
+    if (myCapo === null) {
+      return res.status(400).json({
+        error: "自分のカポは0〜12の整数で入力してください。"
       });
     }
 
@@ -267,9 +310,10 @@ app.put("/api/songs/:id/editor", (req, res) => {
         SET title = ?,
             artist = ?,
             capo = ?,
+            my_capo = ?,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
-      `).run(title, artist, capo, id);
+      `).run(title, artist, capo, myCapo, id);
 
       db.prepare(
         "DELETE FROM song_lines WHERE song_id = ?"

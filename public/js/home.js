@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const songGrid = $("songGrid");
   const searchInput = $("searchInput");
   const sortSelect = $("sortSelect");
+  const toggleDeleteModeButton = $("toggleDeleteModeButton");
 
   const modal = $("addModal");
   const openButton = $("openAddModal");
@@ -29,6 +30,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const emptyMessage = $("emptyMessage");
 
   let songs = [];
+  let isDeleteMode = false;
 
   const requiredElements = {
     songGrid,
@@ -53,6 +55,20 @@ document.addEventListener("DOMContentLoaded", () => {
     if (app?.showToast) {
       app.showToast(message, type);
     }
+  }
+
+  function syncDeleteMode() {
+    songGrid?.classList.toggle("is-delete-mode", isDeleteMode);
+    if (toggleDeleteModeButton) {
+      toggleDeleteModeButton.classList.toggle("is-active", isDeleteMode);
+      toggleDeleteModeButton.setAttribute("aria-pressed", String(isDeleteMode));
+      toggleDeleteModeButton.textContent = isDeleteMode ? "完了" : "曲を編集";
+    }
+  }
+
+  function toggleDeleteMode() {
+    isDeleteMode = !isDeleteMode;
+    syncDeleteMode();
   }
 
   // 追加フォームの中に出すエラー表示
@@ -127,12 +143,43 @@ document.addEventListener("DOMContentLoaded", () => {
     card.setAttribute("role", "link");
     card.setAttribute("aria-label", `${song.title} を開く`);
 
+    const left = document.createElement("div");
+    left.className = "song-card-left";
+
     const artwork = document.createElement("div");
     artwork.className = "song-artwork";
 
     const numberLabel = document.createElement("span");
     numberLabel.className = "song-number";
     numberLabel.textContent = `No.${String(number).padStart(2, "0")}`;
+
+    artwork.appendChild(numberLabel);
+
+    const content = document.createElement("div");
+    content.className = "song-card-content";
+
+    const title = document.createElement("h3");
+    title.textContent = song.title;
+
+    const artist = document.createElement("p");
+    artist.className = "song-artist";
+    artist.textContent = song.artist || "アーティスト未設定";
+
+    content.append(title, artist);
+    left.append(artwork, content);
+
+    const meta = document.createElement("div");
+    meta.className = "song-meta";
+
+    const capo = document.createElement("span");
+    capo.className = "song-key";
+    capo.textContent = Number(song.capo) === 0
+      ? "カポなし"
+      : `カポ ${song.capo}`;
+
+    const label = document.createElement("span");
+    label.className = "song-label";
+    label.textContent = "VIEW ›";
 
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
@@ -150,34 +197,8 @@ document.addEventListener("DOMContentLoaded", () => {
       event.stopPropagation();
     });
 
-    artwork.append(numberLabel, deleteButton);
-
-    const content = document.createElement("div");
-    content.className = "song-card-content";
-
-    const title = document.createElement("h3");
-    title.textContent = song.title;
-
-    const artist = document.createElement("p");
-    artist.className = "song-artist";
-    artist.textContent = song.artist || "アーティスト未設定";
-
-    const meta = document.createElement("div");
-    meta.className = "song-meta";
-
-    const capo = document.createElement("span");
-    capo.className = "song-key";
-    capo.textContent = Number(song.capo) === 0
-      ? "カポなし"
-      : `カポ ${song.capo}`;
-
-    const label = document.createElement("span");
-    label.className = "song-label";
-    label.textContent = "VIEW ›";
-
-    meta.append(capo, label);
-    content.append(title, artist, meta);
-    card.append(artwork, content);
+    meta.append(capo, label, deleteButton);
+    card.append(left, meta);
 
     const openSong = () => {
       location.href = `play.html?id=${song.id}`;
@@ -349,6 +370,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   app?.initTabs?.({ defaultTab: "home" });
+
+  toggleDeleteModeButton?.addEventListener("click", toggleDeleteMode);
+  syncDeleteMode();
 
   openButton?.addEventListener("click", openModal);
   homeAddButton?.addEventListener("click", openModal);

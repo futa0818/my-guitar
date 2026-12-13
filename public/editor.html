@@ -12,30 +12,35 @@
 
   <main class="editor-container">
 
-    <header class="editor-header">
-      <div>
-        <p class="eyebrow">MY GUITAR / SONG EDITOR</p>
-        <h1>曲を編集する</h1>
-      </div>
-      <button type="button" id="backButton" class="back-button">
-        ← ホームに戻る
-      </button>
-    </header>
-
     <form id="editorForm">
 
       <section class="editor-card">
         <h2>曲の基本情報</h2>
 
-        <label for="editorTitle">曲名 *</label>
-        <input id="editorTitle" type="text" maxlength="100" required>
+        <div class="basic-info-grid">
+          <div class="basic-info-field">
+            <label for="editorTitle">曲名 *</label>
+            <input id="editorTitle" type="text" maxlength="100" required>
+          </div>
 
-        <label for="editorArtist">アーティスト名 *</label>
-        <input id="editorArtist" type="text" maxlength="100" required>
+          <div class="basic-info-field">
+            <label for="editorArtist">アーティスト名 *</label>
+            <input id="editorArtist" type="text" maxlength="100" required>
+          </div>
 
-        <label for="editorCapo">カポの位置 *</label>
-        <div class="capo-row">
-          <input id="editorCapo" type="number" min="0" max="12" step="1" required>
+          <div class="basic-info-field">
+            <label for="editorCapo">原曲のカポ *</label>
+            <div class="capo-row">
+              <input id="editorCapo" type="number" min="0" max="12" step="1" required>
+            </div>
+          </div>
+
+          <div class="basic-info-field">
+            <label for="editorMyCapo">自分のカポ *</label>
+            <div class="capo-row">
+              <input id="editorMyCapo" type="number" min="0" max="12" step="1" required>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -53,13 +58,17 @@
         </button>
       </section>
 
-      <div class="editor-actions">
-        <button type="submit" class="save-button" id="saveButton">
-          保存する
-        </button>
+      <div class="editor-floating-bar" role="region" aria-label="編集操作バー">
+        <p id="editorStatus" class="editor-status" role="status" aria-live="polite"></p>
+        <div class="editor-floating-actions">
+          <button type="button" id="backButton" class="back-button">
+          ホームに戻る
+          </button>
+          <button type="submit" class="save-button" id="saveButton">
+            保存する
+          </button>
+        </div>
       </div>
-
-      <p id="editorStatus" class="editor-status"></p>
 
     </form>
   </main>

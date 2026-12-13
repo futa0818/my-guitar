@@ -17,9 +17,15 @@
         <h2 id="songTitle">読み込み中...</h2>
         <p id="songArtist" class="play-song-artist"></p>
       </div>
-      <div class="play-song-meta">
-        <span class="play-meta-label">CAPO</span>
-        <strong id="songCapo">—</strong>
+      <div class="play-capo-group" aria-label="カポ情報">
+        <div class="play-song-meta">
+          <span class="play-meta-label">原曲 CAPO</span>
+          <strong id="songCapo">—</strong>
+        </div>
+        <div class="play-song-meta">
+          <span class="play-meta-label">自分 CAPO</span>
+          <strong id="songMyCapo">—</strong>
+        </div>
       </div>
       <div class="play-song-meta">
         <span class="play-meta-label">STROKE</span>
@@ -33,7 +39,6 @@
           <p class="eyebrow">YOUR SONG SHEET</p>
           <h2 id="lyricsHeading">コード譜</h2>
         </div>
-        <p class="play-readonly-label">READ ONLY</p>
       </div>
 
       <p id="playStatus" class="play-status" role="status" aria-live="polite">
