@@ -20,7 +20,20 @@ if (!columns.some(column => column.name === "my_capo")) {
   console.log("データベースに自分のカポ列を追加しました。");
 }
 
+// 行ごとの奏法とアルペジオの列も、古いDBだけに追加する。
+const lineColumns = db.prepare("PRAGMA table_info(song_lines)").all();
+if (!lineColumns.some(column => column.name === "play_style")) {
+  db.exec("ALTER TABLE song_lines ADD COLUMN play_style TEXT NOT NULL DEFAULT 'ストローク'");
+  console.log("データベースに奏法の列を追加しました。");
+}
+if (!lineColumns.some(column => column.name === "arpeggio")) {
+  db.exec("ALTER TABLE song_lines ADD COLUMN arpeggio TEXT NOT NULL DEFAULT ''");
+  console.log("データベースにアルペジオの列を追加しました。");
+}
+
 const ALLOWED_SECTIONS = new Set(["イントロ", "アウトロ", "歌詞", "間奏"]);
+const ARPEGGIO_MIN_STEPS = 4;
+const ARPEGGIO_MAX_STEPS = 16;
 
 function parseCapoValue(rawValue, fallbackValue = 0) {
   if (rawValue === undefined || rawValue === null || rawValue === "") {
@@ -36,6 +49,42 @@ function parseCapoValue(rawValue, fallbackValue = 0) {
 function normalizeSection(rawSection) {
   const value = typeof rawSection === "string" ? rawSection.trim() : "";
   return ALLOWED_SECTIONS.has(value) ? value : "歌詞";
+}
+
+// アルペジオ以外（以前の「指定なし」を含む）はストローク扱い
+function normalizePlayStyle(rawStyle) {
+  return rawStyle === "アルペジオ" ? "アルペジオ" : "ストローク";
+}
+
+// アルペジオは「順番ごとに弾く弦番号の配列」。例：[[5],[3],[2,1],[]]
+// 保存用の文字列を返す。形式が正しくないときは null。
+function serializeArpeggio(input) {
+  if (input === undefined || (Array.isArray(input) && input.length === 0)) {
+    return "";
+  }
+
+  const valid =
+    Array.isArray(input) &&
+    input.length >= ARPEGGIO_MIN_STEPS &&
+    input.length <= ARPEGGIO_MAX_STEPS &&
+    input.every(step =>
+      Array.isArray(step) &&
+      step.length <= 6 &&
+      step.every(s => Number.isInteger(s) && s >= 1 && s <= 6) &&
+      new Set(step).size === step.length
+    );
+
+  return valid ? JSON.stringify(input) : null;
+}
+
+function readArpeggio(text) {
+  if (!text) return [];
+  try {
+    const value = JSON.parse(text);
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
 }
 
 // 曲一覧
@@ -71,7 +120,9 @@ app.get("/api/songs/:id", (req, res) => {
       ORDER BY sort_order ASC, id ASC
     `).all(song.id).map(row => ({
       ...row,
-      section: normalizeSection(row.section)
+      section: normalizeSection(row.section),
+      play_style: normalizePlayStyle(row.play_style),
+      arpeggio: readArpeggio(row.arpeggio)
     }));
 
     const chords = db.prepare(`
@@ -270,8 +321,14 @@ function parseEditorLines(body) {
       if (item.content.length > 2000) {
         return { error: "1行あたりの文字数が長すぎます。" };
       }
+      const arpeggio = serializeArpeggio(item.arpeggio);
+      if (arpeggio === null) {
+        return { error: "アルペジオの形式が正しくありません。" };
+      }
       normalized.push({
         section: normalizeSection(item.section),
+        playStyle: normalizePlayStyle(item.play_style),
+        arpeggio,
         content: item.content
       });
     }
@@ -286,6 +343,8 @@ function parseEditorLines(body) {
   return {
     lines: rawLines.map(content => ({
       section: "歌詞",
+      playStyle: "ストローク",
+      arpeggio: "",
       content
     }))
   };
@@ -362,12 +421,20 @@ app.put("/api/songs/:id/editor", (req, res) => {
       ).run(id);
 
       const insertLine = db.prepare(`
-        INSERT INTO song_lines (song_id, section, content, sort_order)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO song_lines
+          (song_id, section, play_style, arpeggio, content, sort_order)
+        VALUES (?, ?, ?, ?, ?, ?)
       `);
 
       parsedLines.lines.forEach((line, index) => {
-        insertLine.run(id, line.section, line.content, index);
+        insertLine.run(
+          id,
+          line.section,
+          line.playStyle,
+          line.arpeggio,
+          line.content,
+          index
+        );
       });
 
       if (parsed.shapes !== null) {

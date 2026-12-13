@@ -69,6 +69,11 @@ document.addEventListener("DOMContentLoaded", () => {
     return ALLOWED_SECTIONS.has(value) ? value : "歌詞";
   }
 
+  // アルペジオ以外はストローク扱い
+  function normalizePlayStyle(rawStyle) {
+    return rawStyle === "アルペジオ" ? "アルペジオ" : "ストローク";
+  }
+
   // 保存形式の [C] などを、歌詞本文とコードの配置位置に分ける。
   // position は Array.from() 基準なので、日本語や絵文字も文字単位で扱う。
   function parseLine(content) {
@@ -179,6 +184,54 @@ document.addEventListener("DOMContentLoaded", () => {
     return row;
   }
 
+  function createPlayStyleLabel(style) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "play-style-row";
+
+    const label = document.createElement("span");
+    label.className = "play-style-label";
+    label.textContent = style;
+    if (style === "アルペジオ") {
+      label.classList.add("is-arpeggio");
+    }
+
+    wrapper.appendChild(label);
+    return wrapper;
+  }
+
+  // アルペジオのマス目（表示専用。上が1弦、左から順に弾く）
+  function createArpeggioView(arpeggio) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "play-arp";
+
+    const grid = document.createElement("div");
+    grid.className = "play-arp-grid";
+
+    for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
+      const row = document.createElement("div");
+      row.className = "play-arp-row";
+
+      const label = document.createElement("span");
+      label.className = "play-arp-string";
+      label.textContent = `${stringNumber}弦`;
+      row.appendChild(label);
+
+      arpeggio.forEach(step => {
+        const cell = document.createElement("span");
+        cell.className = "play-arp-cell";
+        if (step.includes(stringNumber)) {
+          cell.classList.add("is-on");
+        }
+        row.appendChild(cell);
+      });
+
+      grid.appendChild(row);
+    }
+
+    wrapper.appendChild(grid);
+    return wrapper;
+  }
+
   // コンテナ幅を計測し、はみ出すトークンを次の行へ押し出して複数行に分割する
   function populateWrappedLine(sheet, rawLine, availableWidth) {
     const parsed = parseLine(rawLine.content || "");
@@ -285,7 +338,27 @@ document.addEventListener("DOMContentLoaded", () => {
 
     sheetEntries.forEach(({ group, sheet }) => {
       const width = sheet.clientWidth || lineList.clientWidth || window.innerWidth - 64;
+      let previousStyle = "";
+      let previousPattern = "";
+
       group.lines.forEach(rawLine => {
+        const style = normalizePlayStyle(rawLine.play_style);
+        if (style !== previousStyle) {
+          sheet.appendChild(createPlayStyleLabel(style));
+          previousStyle = style;
+          previousPattern = "";
+        }
+
+        const arpeggio = Array.isArray(rawLine.arpeggio) ? rawLine.arpeggio : [];
+        if (style === "アルペジオ" && arpeggio.some(step => step.length > 0)) {
+          // 弦を選んだ順番が違うだけなら、同じパターンとみなす
+          const pattern = JSON.stringify(arpeggio.map(step => [...step].sort()));
+          if (pattern !== previousPattern) {
+            sheet.appendChild(createArpeggioView(arpeggio));
+            previousPattern = pattern;
+          }
+        }
+
         populateWrappedLine(sheet, rawLine, width);
       });
     });

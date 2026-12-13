@@ -11,6 +11,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const clearStrokeButton = document.getElementById("clearStrokeButton");
   const lineList = document.getElementById("lineList");
   const addSectionSelect = document.getElementById("addSectionSelect");
+  const addPlayStyleSelect = document.getElementById("addPlayStyleSelect");
   const addLineButton = document.getElementById("addLineButton");
   const status = document.getElementById("editorStatus");
   const saveButton = document.getElementById("saveButton");
@@ -32,6 +33,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const removeShapeButton = document.getElementById("removeShapeButton");
 
   const SECTION_OPTIONS = ["イントロ", "歌詞", "間奏", "アウトロ"];
+  const PLAY_STYLE_OPTIONS = ["ストローク", "アルペジオ"];
+  const ARPEGGIO_DEFAULT_STEPS = 8;
+  const ARPEGGIO_MIN_STEPS = 4;
+  const ARPEGGIO_MAX_STEPS = 16;
 
   let lines = [];
   let activeTarget = null;
@@ -46,6 +51,32 @@ document.addEventListener("DOMContentLoaded", () => {
   function normalizeSection(rawSection) {
     const value = typeof rawSection === "string" ? rawSection.trim() : "";
     return SECTION_OPTIONS.includes(value) ? value : "歌詞";
+  }
+
+  // アルペジオ以外はストローク扱い
+  function normalizePlayStyle(rawStyle) {
+    return rawStyle === "アルペジオ" ? "アルペジオ" : "ストローク";
+  }
+
+  function createEmptyArpeggio() {
+    return Array.from({ length: ARPEGGIO_DEFAULT_STEPS }, () => []);
+  }
+
+  function copyArpeggio(arpeggio) {
+    return Array.isArray(arpeggio)
+      ? arpeggio.map(step => (Array.isArray(step) ? [...step] : []))
+      : [];
+  }
+
+  function createLine(section = "歌詞", playStyle = "ストローク") {
+    const style = normalizePlayStyle(playStyle);
+    return {
+      section: normalizeSection(section),
+      playStyle: style,
+      arpeggio: style === "アルペジオ" ? createEmptyArpeggio() : [],
+      text: "",
+      chords: []
+    };
   }
 
   function syncSaveButtonState() {
@@ -120,7 +151,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const CHORD_NAME_REGEX = new RegExp(`^${CHORD_NAME_PATTERN}$`);
 
   // コード記法を解析して、歌詞とコード位置に分ける
-  function parseLine(content, section = "歌詞") {
+  function parseLine(content, section = "歌詞", playStyle = "ストローク", arpeggio = []) {
     const regex = new RegExp(`\\[(${CHORD_NAME_PATTERN})\\]`, "g");
 
     const chords = [];
@@ -142,8 +173,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
     text += content.slice(lastIndex);
 
+    const style = normalizePlayStyle(playStyle);
+    let steps = copyArpeggio(arpeggio);
+    if (style === "アルペジオ" && steps.length === 0) {
+      steps = createEmptyArpeggio();
+    }
+
     return {
       section: normalizeSection(section),
+      playStyle: style,
+      arpeggio: steps,
       text,
       chords
     };
@@ -436,6 +475,127 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  // ==============================
+  // アルペジオの編集（上が1弦、下が6弦。左から順に弾く）
+  // ==============================
+
+  function createSmallButton(text, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "line-action-button";
+    button.textContent = text;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function createArpeggioPanel(line) {
+    const panel = document.createElement("div");
+    panel.className = "arp-panel";
+
+    function render(scrollLeft = 0) {
+      panel.replaceChildren();
+
+      const header = document.createElement("div");
+      header.className = "arp-header";
+
+      const title = document.createElement("span");
+      title.className = "arp-title";
+      title.textContent = `アルペジオ（${line.arpeggio.length}マス・左から順に弾く）`;
+
+      const scroll = document.createElement("div");
+      scroll.className = "arp-scroll";
+
+      const minusButton = createSmallButton("− 減らす", () => {
+        if (line.arpeggio.length <= ARPEGGIO_MIN_STEPS) return;
+        line.arpeggio.pop();
+        markDirty();
+        render(scroll.scrollLeft);
+      });
+      minusButton.disabled = line.arpeggio.length <= ARPEGGIO_MIN_STEPS;
+
+      const plusButton = createSmallButton("＋ 増やす", () => {
+        if (line.arpeggio.length >= ARPEGGIO_MAX_STEPS) return;
+        line.arpeggio.push([]);
+        markDirty();
+        render(scroll.scrollLeft);
+      });
+      plusButton.disabled = line.arpeggio.length >= ARPEGGIO_MAX_STEPS;
+
+      const clearButton = createSmallButton("クリア", () => {
+        line.arpeggio = line.arpeggio.map(() => []);
+        markDirty();
+        render(scroll.scrollLeft);
+      });
+
+      header.append(title, minusButton, plusButton, clearButton);
+
+      const grid = document.createElement("div");
+      grid.className = "arp-grid";
+
+      // 一番上の番号の行
+      const numberRow = document.createElement("div");
+      numberRow.className = "arp-row";
+
+      const corner = document.createElement("span");
+      corner.className = "arp-string-label";
+      numberRow.appendChild(corner);
+
+      line.arpeggio.forEach((_, stepIndex) => {
+        const number = document.createElement("span");
+        number.className = "arp-number";
+        number.textContent = String(stepIndex + 1);
+        numberRow.appendChild(number);
+      });
+
+      grid.appendChild(numberRow);
+
+      for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
+        const row = document.createElement("div");
+        row.className = "arp-row";
+
+        const label = document.createElement("span");
+        label.className = "arp-string-label";
+        label.textContent = `${stringNumber}弦`;
+        row.appendChild(label);
+
+        line.arpeggio.forEach((step, stepIndex) => {
+          const cell = document.createElement("button");
+          cell.type = "button";
+          cell.className = "arp-cell";
+          cell.ariaLabel = `${stepIndex + 1}番目 ${stringNumber}弦`;
+
+          const selected = step.includes(stringNumber);
+          cell.classList.toggle("is-on", selected);
+          cell.setAttribute("aria-pressed", String(selected));
+
+          cell.addEventListener("click", () => {
+            const found = step.indexOf(stringNumber);
+            if (found === -1) {
+              step.push(stringNumber);
+            } else {
+              step.splice(found, 1);
+            }
+            const isOn = found === -1;
+            cell.classList.toggle("is-on", isOn);
+            cell.setAttribute("aria-pressed", String(isOn));
+            markDirty();
+          });
+
+          row.appendChild(cell);
+        });
+
+        grid.appendChild(row);
+      }
+
+      scroll.appendChild(grid);
+      panel.append(header, scroll);
+      scroll.scrollLeft = scrollLeft;
+    }
+
+    render();
+    return panel;
+  }
+
   function createSectionSelect(line) {
     const select = document.createElement("select");
     select.className = "line-section-select";
@@ -451,6 +611,31 @@ document.addEventListener("DOMContentLoaded", () => {
     select.value = normalizeSection(line.section);
     select.addEventListener("change", () => {
       line.section = normalizeSection(select.value);
+      markDirty();
+      renderLines();
+    });
+
+    return select;
+  }
+
+  function createPlayStyleSelect(line) {
+    const select = document.createElement("select");
+    select.className = "line-section-select line-style-select";
+    select.ariaLabel = "奏法";
+
+    PLAY_STYLE_OPTIONS.forEach(opt => {
+      const option = document.createElement("option");
+      option.value = opt;
+      option.textContent = opt;
+      select.appendChild(option);
+    });
+
+    select.value = normalizePlayStyle(line.playStyle);
+    select.addEventListener("change", () => {
+      line.playStyle = normalizePlayStyle(select.value);
+      if (line.playStyle === "アルペジオ" && line.arpeggio.length === 0) {
+        line.arpeggio = createEmptyArpeggio();
+      }
       markDirty();
       renderLines();
     });
@@ -475,6 +660,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (showSectionLabel) {
       leftMeta.appendChild(createSectionSelect(line));
     }
+
+    // 奏法は行ごとに選べるように、すべての行に表示する
+    leftMeta.appendChild(createPlayStyleSelect(line));
 
     const actions = document.createElement("div");
     actions.className = "line-actions";
@@ -513,6 +701,8 @@ document.addEventListener("DOMContentLoaded", () => {
     duplicateButton.addEventListener("click", () => {
       const cloned = {
         section: normalizeSection(line.section),
+        playStyle: normalizePlayStyle(line.playStyle),
+        arpeggio: copyArpeggio(line.arpeggio),
         text: line.text,
         chords: line.chords.map(c => ({ ...c }))
       };
@@ -528,7 +718,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     deleteButton.addEventListener("click", () => {
       if (lines.length === 1) {
-        lines[0] = { section: "歌詞", text: "", chords: [] };
+        lines[0] = createLine();
       } else {
         lines.splice(index, 1);
       }
@@ -618,6 +808,11 @@ document.addEventListener("DOMContentLoaded", () => {
     content.append(tokenStrip, editRow);
     scroll.appendChild(content);
     row.append(header, scroll);
+
+    // ここで編集方法が分かれる：アルペジオの行だけマス目を追加
+    if (line.playStyle === "アルペジオ") {
+      row.appendChild(createArpeggioPanel(line));
+    }
 
     return row;
   }
@@ -826,13 +1021,12 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   addLineButton.addEventListener("click", () => {
-    const selectedSection = normalizeSection(addSectionSelect?.value || "歌詞");
-    lines.push({ section: selectedSection, text: "", chords: [] });
+    lines.push(createLine(addSectionSelect?.value, addPlayStyleSelect?.value));
     markDirty();
     renderLines();
 
-    const lastLine = lineList.querySelector(".lyric-line:last-child") || lineList.lastElementChild;
-    lastLine?.querySelector("textarea")?.focus();
+    const textareas = lineList.querySelectorAll(".line-textarea");
+    textareas[textareas.length - 1]?.focus();
   });
 
   async function loadSong() {
@@ -864,11 +1058,16 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       lines = (song.lines || []).map(item =>
-        parseLine(item.content || "", item.section || "歌詞")
+        parseLine(
+          item.content || "",
+          item.section || "歌詞",
+          item.play_style,
+          item.arpeggio
+        )
       );
 
       if (lines.length === 0) {
-        lines = [{ section: "歌詞", text: "", chords: [] }];
+        lines = [createLine()];
       }
 
       renderLines();
@@ -897,7 +1096,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const capo = Number(capoText);
     const myCapoText = myCapoInput ? myCapoInput.value.trim() : capoText;
     const myCapo = Number(myCapoText);
-    const stroke = strokeInput ? strokeInput.value.trim() : "";
+    // 入力欄がないときは送らない（登録済みのストロークを消さないため）
+    const stroke = strokeInput ? strokeInput.value.trim() : undefined;
 
     if (!title || !artist || capoText === "" || (myCapoInput && myCapoText === "")) {
       alert("曲名・アーティスト名・原曲のカポ・自分のカポを入力してください。");
@@ -918,6 +1118,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const serializedLines = lines.map(line => ({
       section: normalizeSection(line.section),
+      play_style: normalizePlayStyle(line.playStyle),
+      arpeggio: line.arpeggio,
       content: serializeLine(line)
     }));
     const lyrics = serializedLines.map(item => item.content).join("\n");

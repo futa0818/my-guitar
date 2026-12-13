@@ -686,3 +686,85 @@
   letter-spacing: 0.08em;
   color: var(--color-primary);
 }
+
+/* 行ごとの奏法ラベル */
+.play-style-row {
+  padding: 10px 14px 0;
+}
+
+.play-line-row + .play-style-row,
+.play-line-row + .play-arp {
+  border-top: 1px dashed rgba(156, 174, 159, 0.25);
+}
+
+.play-style-label {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid var(--color-primary);
+  border-radius: 999px;
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.play-style-label.is-arpeggio {
+  border-color: #8ec5e8;
+  color: #8ec5e8;
+}
+
+/* アルペジオのマス目 */
+.play-arp {
+  overflow-x: auto;
+  padding: 10px 14px 0;
+}
+
+.play-arp-grid {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.play-arp-row {
+  display: flex;
+  align-items: center;
+}
+
+.play-arp-string {
+  flex: 0 0 32px;
+  color: var(--text-sub);
+  font-size: 10px;
+}
+
+.play-arp-cell {
+  position: relative;
+  flex: 0 0 22px;
+  height: 13px;
+}
+
+.play-arp-cell::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: #6f8274;
+}
+
+.play-arp-cell.is-on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #8ec5e8;
+  transform: translate(-50%, -50%);
+}
+
+@media (max-width: 650px) {
+  .play-style-row,
+  .play-arp {
+    padding: 8px 8px 0;
+  }
+}
