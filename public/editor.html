@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>曲の編集 | My Guitar</title>
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/chord-diagram.css"> 
+  <link rel="stylesheet" href="css/chord-diagram.css">
   <link rel="stylesheet" href="css/editor.css">
 </head>
 <body>
@@ -53,9 +53,19 @@
 
         <div id="lineList" class="line-list"></div>
 
-        <button type="button" id="addLineButton" class="add-line-button">
-          ＋ 歌詞の行を追加
-        </button>
+        <div class="add-line-controls">
+          <label for="addSectionSelect" class="sr-only">追加するセクション種別</label>
+          <select id="addSectionSelect" class="add-section-select" aria-label="追加するセクション種別">
+            <option value="イントロ">イントロ</option>
+            <option value="歌詞" selected>歌詞</option>
+            <option value="間奏">間奏</option>
+            <option value="アウトロ">アウトロ</option>
+          </select>
+
+          <button type="button" id="addLineButton" class="add-line-button">
+            ＋ 行を追加
+          </button>
+        </div>
       </section>
 
       <div class="editor-floating-bar" role="region" aria-label="編集操作バー">

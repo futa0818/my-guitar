@@ -20,6 +20,8 @@ if (!columns.some(column => column.name === "my_capo")) {
   console.log("データベースに自分のカポ列を追加しました。");
 }
 
+const ALLOWED_SECTIONS = new Set(["イントロ", "アウトロ", "歌詞", "間奏"]);
+
 function parseCapoValue(rawValue, fallbackValue = 0) {
   if (rawValue === undefined || rawValue === null || rawValue === "") {
     return fallbackValue;
@@ -29,6 +31,11 @@ function parseCapoValue(rawValue, fallbackValue = 0) {
     return null;
   }
   return parsed;
+}
+
+function normalizeSection(rawSection) {
+  const value = typeof rawSection === "string" ? rawSection.trim() : "";
+  return ALLOWED_SECTIONS.has(value) ? value : "歌詞";
 }
 
 // 曲一覧
@@ -62,7 +69,10 @@ app.get("/api/songs/:id", (req, res) => {
       SELECT * FROM song_lines
       WHERE song_id = ?
       ORDER BY sort_order ASC, id ASC
-    `).all(song.id);
+    `).all(song.id).map(row => ({
+      ...row,
+      section: normalizeSection(row.section)
+    }));
 
     const chords = db.prepare(`
       SELECT * FROM chord_shapes
@@ -247,6 +257,40 @@ function parseStrokePattern(input) {
   return { stroke: trimmed };
 }
 
+function parseEditorLines(body) {
+  if (Array.isArray(body.lines)) {
+    if (body.lines.length > 1000) {
+      return { error: "行数が多すぎます。" };
+    }
+    const normalized = [];
+    for (const item of body.lines) {
+      if (!item || typeof item.content !== "string") {
+        return { error: "歌詞の形式が正しくありません。" };
+      }
+      if (item.content.length > 2000) {
+        return { error: "1行あたりの文字数が長すぎます。" };
+      }
+      normalized.push({
+        section: normalizeSection(item.section),
+        content: item.content
+      });
+    }
+    return { lines: normalized };
+  }
+
+  if (typeof body.lyrics !== "string") {
+    return { error: "歌詞の形式が正しくありません。" };
+  }
+
+  const rawLines = body.lyrics === "" ? [] : body.lyrics.split(/\r?\n/);
+  return {
+    lines: rawLines.map(content => ({
+      section: "歌詞",
+      content
+    }))
+  };
+}
+
 // 曲の基本情報・歌詞・コード位置・コード図をまとめて保存
 app.put("/api/songs/:id/editor", (req, res) => {
   try {
@@ -255,7 +299,6 @@ app.put("/api/songs/:id/editor", (req, res) => {
     const artist = String(req.body.artist || "").trim();
     const capo = Number(req.body.capo);
     const myCapo = parseCapoValue(req.body.my_capo, capo);
-    const lyrics = req.body.lyrics;
 
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({ error: "曲IDが不正です。" });
@@ -280,10 +323,9 @@ app.put("/api/songs/:id/editor", (req, res) => {
       });
     }
 
-    if (typeof lyrics !== "string") {
-      return res.status(400).json({
-        error: "歌詞の形式が正しくありません。"
-      });
+    const parsedLines = parseEditorLines(req.body);
+    if (parsedLines.error) {
+      return res.status(400).json({ error: parsedLines.error });
     }
 
     const parsed = parseChordShapes(req.body.chords);
@@ -324,10 +366,8 @@ app.put("/api/songs/:id/editor", (req, res) => {
         VALUES (?, ?, ?, ?)
       `);
 
-      const lines = lyrics === "" ? [] : lyrics.split(/\r?\n/);
-
-      lines.forEach((line, index) => {
-        insertLine.run(id, "歌詞", line, index);
+      parsedLines.lines.forEach((line, index) => {
+        insertLine.run(id, line.section, line.content, index);
       });
 
       if (parsed.shapes !== null) {

@@ -175,15 +175,20 @@
   margin-bottom: 12px;
 }
 
-.play-line-number {
-  color: var(--text-sub);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-}
-
 .play-line-section {
   color: var(--color-primary);
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.play-section-sheet {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #17231b;
+  overflow: hidden;
 }
 
 .play-diagram-strip {
@@ -234,15 +239,19 @@
   padding-bottom: 6px;
 }
 
+.play-section-sheet .play-line-scroll + .play-line-scroll {
+  border-top: 1px dashed rgba(156, 174, 159, 0.25);
+}
+
 /* コード図＋文字を縦セットにして横並び */
 .play-line-content {
   display: inline-flex;
   align-items: flex-end;
   min-width: 100%;
   padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: #17231b;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   box-sizing: border-box;
   white-space: nowrap;
 }
@@ -252,8 +261,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  min-width: 34px;
-  margin-right: 6px;
+  min-width: 24px;
+  margin-right: 2px;
   box-sizing: border-box;
 }
 
@@ -303,11 +312,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 28px;
+  min-width: 22px;
   height: 32px;
   color: var(--text-main);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: 18px;
+  font-size: 16px;
+  letter-spacing: -0.03em;
   line-height: 1;
   white-space: pre;
   user-select: none;

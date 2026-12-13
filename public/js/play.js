@@ -23,6 +23,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const CHORD_NAME_PATTERN = "[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*";
   const CHORD_NAME_REGEX = new RegExp(`\\[(${CHORD_NAME_PATTERN})\\]`, "g");
+  const ALLOWED_SECTIONS = new Set(["イントロ", "アウトロ", "歌詞", "間奏"]);
 
   const shapes = new Map();
 
@@ -58,6 +59,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const num = Number(value);
     if (!Number.isFinite(num)) return "—";
     return num === 0 ? "なし" : `${num} フレット`;
+  }
+
+  function normalizeSection(rawSection) {
+    const value = typeof rawSection === "string" ? rawSection.trim() : "";
+    return ALLOWED_SECTIONS.has(value) ? value : "歌詞";
   }
 
   // 保存形式の [C] などを、歌詞本文とコードの配置位置に分ける。
@@ -159,29 +165,54 @@ document.addEventListener("DOMContentLoaded", () => {
     return wrapper;
   }
 
-  function createLyricLine(rawLine, index) {
-    const line = parseLine(rawLine.content || "");
+  function groupConsecutiveLines(rawLines) {
+    const groups = [];
+
+    rawLines.forEach(rawLine => {
+      const section = normalizeSection(rawLine.section);
+      const lastGroup = groups[groups.length - 1];
+      if (lastGroup && lastGroup.section === section) {
+        lastGroup.lines.push(rawLine);
+      } else {
+        groups.push({
+          section,
+          lines: [rawLine]
+        });
+      }
+    });
+
+    return groups;
+  }
+
+  function createSectionGroup(group) {
     const card = document.createElement("article");
-    card.className = "play-lyric-line";
+    card.className = "play-lyric-line play-section-group";
+    if (group.lines.length >= 2) {
+      card.classList.add("is-grouped");
+    }
 
     const heading = document.createElement("div");
     heading.className = "play-line-heading";
 
-    const number = document.createElement("span");
-    number.className = "play-line-number";
-    number.textContent = `LINE ${String(index + 1).padStart(2, "0")}`;
-
     const section = document.createElement("span");
     section.className = "play-line-section";
-    section.textContent = rawLine.section || "歌詞";
-    heading.append(number, section);
+    section.textContent = group.section;
+    heading.appendChild(section);
 
-    const scroll = document.createElement("div");
-    scroll.className = "play-line-scroll";
+    const sheet = document.createElement("div");
+    sheet.className = "play-section-sheet";
 
-    const content = createAlignedSheet(line);
-    scroll.appendChild(content);
-    card.append(heading, scroll);
+    group.lines.forEach(rawLine => {
+      const parsed = parseLine(rawLine.content || "");
+      const scroll = document.createElement("div");
+      scroll.className = "play-line-scroll";
+
+      const content = createAlignedSheet(parsed);
+      scroll.appendChild(content);
+      sheet.appendChild(scroll);
+    });
+
+    card.append(heading, sheet);
     return card;
   }
 
@@ -345,8 +376,9 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    lines.forEach((line, index) => {
-      lineList.appendChild(createLyricLine(line, index));
+    const groups = groupConsecutiveLines(lines);
+    groups.forEach(group => {
+      lineList.appendChild(createSectionGroup(group));
     });
 
     status.textContent = "";

@@ -10,6 +10,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const strokeInput = document.getElementById("editorStroke");
   const clearStrokeButton = document.getElementById("clearStrokeButton");
   const lineList = document.getElementById("lineList");
+  const addSectionSelect = document.getElementById("addSectionSelect");
   const addLineButton = document.getElementById("addLineButton");
   const status = document.getElementById("editorStatus");
   const saveButton = document.getElementById("saveButton");
@@ -30,6 +31,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const applyShapeButton = document.getElementById("applyShapeButton");
   const removeShapeButton = document.getElementById("removeShapeButton");
 
+  const SECTION_OPTIONS = ["イントロ", "歌詞", "間奏", "アウトロ"];
+
   let lines = [];
   let activeTarget = null;
   let isDirty = false;
@@ -39,6 +42,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const shapes = new Map();
   // 編集中の押さえ方
   let shapeEditing = null;
+
+  function normalizeSection(rawSection) {
+    const value = typeof rawSection === "string" ? rawSection.trim() : "";
+    return SECTION_OPTIONS.includes(value) ? value : "歌詞";
+  }
 
   function syncSaveButtonState() {
     if (isSaving) {
@@ -112,7 +120,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const CHORD_NAME_REGEX = new RegExp(`^${CHORD_NAME_PATTERN}$`);
 
   // コード記法を解析して、歌詞とコード位置に分ける
-  function parseLine(content) {
+  function parseLine(content, section = "歌詞") {
     const regex = new RegExp(`\\[(${CHORD_NAME_PATTERN})\\]`, "g");
 
     const chords = [];
@@ -134,7 +142,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     text += content.slice(lastIndex);
 
-    return { text, chords };
+    return {
+      section: normalizeSection(section),
+      text,
+      chords
+    };
   }
 
   // コード位置を含む保存用テキストに戻す
@@ -424,18 +436,45 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // 歌詞の1行を画面に作る
-  function createLine(line, index) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "lyric-line";
-    wrapper.dataset.lineIndex = String(index);
+  function createSectionSelect(line) {
+    const select = document.createElement("select");
+    select.className = "line-section-select";
+    select.ariaLabel = "セクション種別";
+
+    SECTION_OPTIONS.forEach(opt => {
+      const option = document.createElement("option");
+      option.value = opt;
+      option.textContent = opt;
+      select.appendChild(option);
+    });
+
+    select.value = normalizeSection(line.section);
+    select.addEventListener("change", () => {
+      line.section = normalizeSection(select.value);
+      markDirty();
+      renderLines();
+    });
+
+    return select;
+  }
+
+  // 1行分の編集UI（ヘッダー＋横スクロール領域）を生成
+  function createLineRowElement(line, index, options = {}) {
+    const { showSectionLabel = true } = options;
+
+    const row = document.createElement("div");
+    row.className = "lyric-line";
+    row.dataset.lineIndex = String(index);
 
     const header = document.createElement("div");
     header.className = "line-header";
 
-    const number = document.createElement("span");
-    number.className = "line-number";
-    number.textContent = `LINE ${index + 1}`;
+    const leftMeta = document.createElement("div");
+    leftMeta.className = "line-meta";
+
+    if (showSectionLabel) {
+      leftMeta.appendChild(createSectionSelect(line));
+    }
 
     const actions = document.createElement("div");
     actions.className = "line-actions";
@@ -473,6 +512,7 @@ document.addEventListener("DOMContentLoaded", () => {
     duplicateButton.title = "この行を下に複製";
     duplicateButton.addEventListener("click", () => {
       const cloned = {
+        section: normalizeSection(line.section),
         text: line.text,
         chords: line.chords.map(c => ({ ...c }))
       };
@@ -488,7 +528,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     deleteButton.addEventListener("click", () => {
       if (lines.length === 1) {
-        lines[0] = { text: "", chords: [] };
+        lines[0] = { section: "歌詞", text: "", chords: [] };
       } else {
         lines.splice(index, 1);
       }
@@ -497,7 +537,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     actions.append(upButton, downButton, duplicateButton, deleteButton);
-    header.append(number, actions);
+    header.append(leftMeta, actions);
 
     const scroll = document.createElement("div");
     scroll.className = "line-scroll";
@@ -515,7 +555,9 @@ document.addEventListener("DOMContentLoaded", () => {
     textarea.className = "line-textarea";
     textarea.rows = 1;
     textarea.value = line.text;
-    textarea.placeholder = "ここに歌詞を入力してください";
+    textarea.placeholder = line.section === "歌詞"
+      ? "ここに歌詞を入力してください"
+      : `${line.section}のメモや拍・歌詞があれば入力（空欄でも可）`;
 
     textarea.addEventListener("input", () => {
       const oldChars = Array.from(line.text);
@@ -575,17 +617,50 @@ document.addEventListener("DOMContentLoaded", () => {
     editRow.appendChild(textarea);
     content.append(tokenStrip, editRow);
     scroll.appendChild(content);
-    wrapper.append(header, scroll);
+    row.append(header, scroll);
 
-    return wrapper;
+    return row;
+  }
+
+  // 同じセクション種別が2個以上連続した場合は中の黒い枠（.section-group）を1つにまとめる
+  function groupConsecutiveLines(items) {
+    const groups = [];
+    items.forEach((line, index) => {
+      const section = normalizeSection(line.section);
+      const lastGroup = groups[groups.length - 1];
+      if (lastGroup && lastGroup.section === section) {
+        lastGroup.entries.push({ line, index });
+      } else {
+        groups.push({
+          section,
+          entries: [{ line, index }]
+        });
+      }
+    });
+    return groups;
   }
 
   function renderLines() {
     const scrollMap = captureScrollPositions();
     lineList.replaceChildren();
 
-    lines.forEach((line, index) => {
-      lineList.appendChild(createLine(line, index));
+    const groups = groupConsecutiveLines(lines);
+
+    groups.forEach(group => {
+      const groupWrapper = document.createElement("div");
+      groupWrapper.className = "section-group";
+      if (group.entries.length >= 2) {
+        groupWrapper.classList.add("is-grouped");
+      }
+
+      group.entries.forEach(({ line, index }, entryIdx) => {
+        const rowEl = createLineRowElement(line, index, {
+          showSectionLabel: entryIdx === 0
+        });
+        groupWrapper.appendChild(rowEl);
+      });
+
+      lineList.appendChild(groupWrapper);
     });
 
     restoreScrollPositions(scrollMap);
@@ -751,11 +826,12 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   addLineButton.addEventListener("click", () => {
-    lines.push({ text: "", chords: [] });
+    const selectedSection = normalizeSection(addSectionSelect?.value || "歌詞");
+    lines.push({ section: selectedSection, text: "", chords: [] });
     markDirty();
     renderLines();
 
-    const lastLine = lineList.lastElementChild;
+    const lastLine = lineList.querySelector(".lyric-line:last-child") || lineList.lastElementChild;
     lastLine?.querySelector("textarea")?.focus();
   });
 
@@ -788,11 +864,11 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       lines = (song.lines || []).map(item =>
-        parseLine(item.content || "")
+        parseLine(item.content || "", item.section || "歌詞")
       );
 
       if (lines.length === 0) {
-        lines = [{ text: "", chords: [] }];
+        lines = [{ section: "歌詞", text: "", chords: [] }];
       }
 
       renderLines();
@@ -840,7 +916,11 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    const lyrics = lines.map(serializeLine).join("\n");
+    const serializedLines = lines.map(line => ({
+      section: normalizeSection(line.section),
+      content: serializeLine(line)
+    }));
+    const lyrics = serializedLines.map(item => item.content).join("\n");
 
     const chords = Array.from(shapes.values()).map(shape => ({
       chord_name: shape.chord_name,
@@ -866,6 +946,7 @@ document.addEventListener("DOMContentLoaded", () => {
           my_capo: myCapo,
           stroke,
           lyrics,
+          lines: serializedLines,
           chords
         })
       });
