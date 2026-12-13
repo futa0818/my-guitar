@@ -13,6 +13,13 @@ document.addEventListener("DOMContentLoaded", () => {
   const status = $("playStatus");
   const editButton = $("editButton");
 
+  const autoScrollToggle = $("autoScrollToggle");
+  const speedRange = $("speedRange");
+  const speedDownButton = $("speedDownButton");
+  const speedUpButton = $("speedUpButton");
+  const speedValue = $("speedValue");
+  const scrollTopButton = $("scrollTopButton");
+
   const CHORD_NAME_PATTERN = "[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*";
   const CHORD_NAME_REGEX = new RegExp(`\\[(${CHORD_NAME_PATTERN})\\]`, "g");
   const LINE_FONT = "16px monospace";
@@ -20,6 +27,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const measureContext = document.createElement("canvas").getContext("2d");
   const widthCache = new Map();
   const shapes = new Map();
+
+  const MIN_SPEED = Number(speedRange?.min) || 10;
+  const MAX_SPEED = Number(speedRange?.max) || 140;
+  const SPEED_STEP = Number(speedRange?.step) || 5;
+
+  let isScrolling = false;
+  let rafId = null;
+  let lastTimestamp = null;
+  let fractionalScroll = 0;
 
   if (!songId || !/^\d+$/.test(songId) || Number(songId) <= 0) {
     showError("曲が指定されていません。ホームに戻って曲を選択してください。");
@@ -200,7 +216,131 @@ document.addEventListener("DOMContentLoaded", () => {
     return card;
   }
 
+  function getSpeed() {
+    return Number(speedRange?.value) || 40;
+  }
+
+  function updateSpeedDisplay() {
+    if (speedValue) {
+      speedValue.textContent = `${getSpeed()} px/s`;
+    }
+  }
+
+  function setSpeed(nextSpeed) {
+    if (!speedRange) return;
+    const clamped = Math.min(MAX_SPEED, Math.max(MIN_SPEED, nextSpeed));
+    speedRange.value = String(clamped);
+    updateSpeedDisplay();
+  }
+
+  function getMaxScrollY() {
+    const docHeight = Math.max(
+      document.body.scrollHeight,
+      document.documentElement.scrollHeight
+    );
+    return Math.max(0, docHeight - window.innerHeight);
+  }
+
+  function updateToggleButton() {
+    if (!autoScrollToggle) return;
+    autoScrollToggle.textContent = isScrolling ? "❚❚ 停止" : "▶ 自動スクロール";
+    autoScrollToggle.classList.toggle("is-playing", isScrolling);
+  }
+
+  function stopAutoScroll() {
+    isScrolling = false;
+    lastTimestamp = null;
+    fractionalScroll = 0;
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    updateToggleButton();
+  }
+
+  function stepScroll(timestamp) {
+    if (!isScrolling) return;
+
+    if (lastTimestamp !== null) {
+      const elapsedSec = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
+      const maxScrollY = getMaxScrollY();
+      const currentY = window.scrollY;
+
+      if (currentY >= maxScrollY - 1) {
+        window.scrollTo({ top: maxScrollY, behavior: "auto" });
+        stopAutoScroll();
+        return;
+      }
+
+      fractionalScroll += getSpeed() * elapsedSec;
+      const wholePx = Math.trunc(fractionalScroll);
+      if (wholePx !== 0) {
+        fractionalScroll -= wholePx;
+        const nextY = Math.min(maxScrollY, currentY + wholePx);
+        window.scrollTo({ top: nextY, behavior: "auto" });
+      }
+    }
+
+    lastTimestamp = timestamp;
+    rafId = requestAnimationFrame(stepScroll);
+  }
+
+  function startAutoScroll() {
+    if (autoScrollToggle?.disabled) return;
+    const maxScrollY = getMaxScrollY();
+    if (maxScrollY <= 0) return;
+
+    if (window.scrollY >= maxScrollY - 1) {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+
+    isScrolling = true;
+    lastTimestamp = null;
+    fractionalScroll = 0;
+    updateToggleButton();
+    rafId = requestAnimationFrame(stepScroll);
+  }
+
+  function toggleAutoScroll() {
+    if (isScrolling) {
+      stopAutoScroll();
+    } else {
+      startAutoScroll();
+    }
+  }
+
+  autoScrollToggle?.addEventListener("click", toggleAutoScroll);
+  speedRange?.addEventListener("input", updateSpeedDisplay);
+  speedDownButton?.addEventListener("click", () => setSpeed(getSpeed() - SPEED_STEP));
+  speedUpButton?.addEventListener("click", () => setSpeed(getSpeed() + SPEED_STEP));
+
+  scrollTopButton?.addEventListener("click", () => {
+    stopAutoScroll();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.code !== "Space" || event.repeat) return;
+    const target = event.target;
+    const isInteractive =
+      target instanceof HTMLElement &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.tagName === "BUTTON" ||
+        target.isContentEditable);
+
+    if (isInteractive) return;
+    event.preventDefault();
+    toggleAutoScroll();
+  });
+
+  window.addEventListener("pagehide", stopAutoScroll);
+  updateSpeedDisplay();
+  updateToggleButton();
+
   function renderSong(song) {
+    stopAutoScroll();
     titleElement.textContent = song.title || "曲名未設定";
     artistElement.textContent = song.artist || "アーティスト未設定";
     capoElement.textContent = Number(song.capo) === 0
@@ -215,6 +355,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.title = `${song.title || "曲"} | My Guitar`;
     editButton.disabled = false;
+    if (autoScrollToggle) autoScrollToggle.disabled = false;
 
     shapes.clear();
     (song.chords || []).forEach(row => {
@@ -253,11 +394,13 @@ document.addEventListener("DOMContentLoaded", () => {
       renderSong(result);
     } catch (error) {
       console.error("曲の読み込みエラー:", error);
+      stopAutoScroll();
       titleElement.textContent = "曲を読み込めませんでした";
       artistElement.textContent = "";
       capoElement.textContent = "—";
       if (strokeElement) strokeElement.textContent = "—";
       editButton.disabled = true;
+      if (autoScrollToggle) autoScrollToggle.disabled = true;
       showError(error.message || "曲を読み込めませんでした。サーバーを確認してください。");
     }
   }

@@ -61,6 +61,57 @@
       <p>My Guitar © 2026</p>
       <p>YOUR PERSONAL GUITAR SONGBOOK</p>
     </footer>
+
+    <div class="play-autoscroll-bar" role="region" aria-label="自動スクロール操作">
+      <button
+        type="button"
+        id="autoScrollToggle"
+        class="play-autoscroll-toggle"
+        disabled
+      >
+        ▶ 自動スクロール
+      </button>
+
+      <div class="play-autoscroll-speed">
+        <span class="play-autoscroll-label">速度</span>
+        <button
+          type="button"
+          id="speedDownButton"
+          class="play-autoscroll-step"
+          aria-label="スクロール速度を下げる"
+        >
+          −
+        </button>
+        <input
+          type="range"
+          id="speedRange"
+          class="play-autoscroll-range"
+          min="10"
+          max="140"
+          step="5"
+          value="40"
+          aria-label="スクロール速度（px/秒）"
+        >
+        <button
+          type="button"
+          id="speedUpButton"
+          class="play-autoscroll-step"
+          aria-label="スクロール速度を上げる"
+        >
+          ＋
+        </button>
+        <span id="speedValue" class="play-autoscroll-value">40 px/s</span>
+      </div>
+
+      <button
+        type="button"
+        id="scrollTopButton"
+        class="play-autoscroll-reset"
+        title="先頭へ戻る"
+      >
+        ↑ 先頭
+      </button>
+    </div>
   </main>
 
   <script src="js/chord-diagram.js"></script>
