@@ -19,6 +19,9 @@
 
     --font-main: "Helvetica Neue", Arial,
         "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+
+    --ease-drawer: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-snap: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 * {
@@ -33,6 +36,10 @@ body {
     font-family: var(--font-main);
     min-height: 100vh;
     overflow-x: hidden;
+}
+
+body.drawer-open {
+    overflow: hidden;
 }
 
 button,
@@ -60,6 +67,7 @@ select:focus-visible {
 .app-container {
     display: flex;
     min-height: 100vh;
+    position: relative;
 }
 
 /* Sidebar */
@@ -73,6 +81,7 @@ select:focus-visible {
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+    z-index: 100;
 }
 
 .logo {
@@ -81,6 +90,11 @@ select:focus-visible {
     gap: 12px;
     padding: 0 8px;
     margin-bottom: 65px;
+}
+
+.logo > div {
+    min-width: 0;
+    flex: 1;
 }
 
 .logo-icon {
@@ -92,11 +106,14 @@ select:focus-visible {
     display: grid;
     place-items: center;
     font-size: 26px;
+    flex-shrink: 0;
 }
 
 .logo h1 {
     font-size: 19px;
     letter-spacing: 0.5px;
+    white-space: nowrap;
+    color: var(--text-main);
 }
 
 .logo span {
@@ -105,6 +122,7 @@ select:focus-visible {
     font-size: 8px;
     letter-spacing: 1.2px;
     margin-top: 4px;
+    white-space: nowrap;
 }
 
 .nav-heading {
@@ -129,7 +147,10 @@ select:focus-visible {
     align-items: center;
     gap: 13px;
     font-size: 13px;
-    transition: 0.2s;
+    white-space: nowrap;
+    transition: background-color 0.2s var(--ease-snap),
+                color 0.2s var(--ease-snap),
+                transform 0.2s var(--ease-snap);
 }
 
 .nav-item:hover {
@@ -146,6 +167,7 @@ select:focus-visible {
     font-size: 19px;
     width: 20px;
     text-align: center;
+    flex-shrink: 0;
 }
 
 .sidebar-bottom {
@@ -178,6 +200,79 @@ select:focus-visible {
     padding-left: 5px;
 }
 
+/* Hamburger Button (Hidden on Desktop) */
+
+.hamburger-button {
+    display: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 5px;
+    padding: 0;
+    flex-shrink: 0;
+    transition: background-color 0.2s var(--ease-snap),
+                border-color 0.2s var(--ease-snap),
+                transform 0.15s var(--ease-snap);
+}
+
+.hamburger-button:hover {
+    background: var(--bg-hover);
+    border-color: #3a4f40;
+}
+
+.hamburger-button:active {
+    transform: scale(0.95);
+}
+
+.hamburger-line {
+    width: 18px;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--text-main);
+    transform-origin: center;
+    transition: transform 0.35s var(--ease-drawer),
+                opacity 0.2s var(--ease-snap),
+                background-color 0.2s var(--ease-snap);
+}
+
+.hamburger-button[aria-expanded="true"] .hamburger-line {
+    background: var(--color-primary);
+}
+
+.hamburger-button[aria-expanded="true"] .hamburger-line:nth-child(1) {
+    transform: translateY(7px) rotate(45deg);
+}
+
+.hamburger-button[aria-expanded="true"] .hamburger-line:nth-child(2) {
+    opacity: 0;
+    transform: scaleX(0.4);
+}
+
+.hamburger-button[aria-expanded="true"] .hamburger-line:nth-child(3) {
+    transform: translateY(-7px) rotate(-45deg);
+}
+
+/* Sidebar Overlay */
+
+.sidebar-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(7, 11, 9, 0.65);
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+    opacity: 0;
+    z-index: 90;
+    transition: opacity 0.35s var(--ease-drawer),
+                backdrop-filter 0.35s var(--ease-drawer),
+                -webkit-backdrop-filter 0.35s var(--ease-drawer);
+}
+
 /* Main */
 
 .main-content {
@@ -192,7 +287,15 @@ select:focus-visible {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
     margin-bottom: 35px;
+}
+
+.topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
 }
 
 .breadcrumb,
@@ -215,6 +318,7 @@ select:focus-visible {
     display: flex;
     align-items: center;
     gap: 9px;
+    flex-shrink: 0;
 }
 
 .status-dot {
@@ -272,4 +376,113 @@ select:focus-visible {
     color: var(--text-muted);
     font-size: 10px;
     letter-spacing: 1px;
+}
+
+/* ==============================
+   Responsive Drawer (<= 900px)
+============================== */
+
+@media (max-width: 900px) {
+    .hamburger-button {
+        display: flex;
+    }
+
+    .sidebar-overlay {
+        display: block;
+        pointer-events: none;
+    }
+
+    .sidebar-overlay.is-open {
+        opacity: 1;
+        backdrop-filter: blur(5px);
+        -webkit-backdrop-filter: blur(5px);
+        pointer-events: auto;
+    }
+
+    .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 100vh;
+        min-height: 100vh;
+        width: 260px !important;
+        min-width: 260px !important;
+        max-width: 82vw;
+        overflow-y: auto;
+        transform: translateX(-104%);
+        box-shadow: 16px 0 40px rgba(0, 0, 0, 0.45);
+        transition: transform 0.42s var(--ease-drawer),
+                    box-shadow 0.42s var(--ease-drawer);
+        will-change: transform;
+    }
+
+    .sidebar.is-open {
+        transform: translateX(0);
+    }
+
+    .sidebar .logo,
+    .sidebar .nav-heading,
+    .sidebar .nav-item {
+        opacity: 1;
+        transform: translateX(0);
+        transition: background-color 0.2s var(--ease-snap),
+                    color 0.2s var(--ease-snap),
+                    transform 0.35s var(--ease-drawer);
+    }
+
+    .sidebar:not(.is-open) .logo,
+    .sidebar:not(.is-open) .nav-heading,
+    .sidebar:not(.is-open) .nav-item {
+        transform: translateX(-10px);
+    }
+
+    .sidebar.is-open .logo {
+        transform: translateX(0);
+        transition-delay: 0.05s;
+    }
+
+    .sidebar.is-open .nav-heading {
+        transform: translateX(0);
+        transition-delay: 0.08s;
+    }
+
+    .sidebar.is-open .nav-item:nth-of-type(1) {
+        transform: translateX(0);
+        transition-delay: 0.11s;
+    }
+
+    .sidebar.is-open .nav-item:nth-of-type(2) {
+        transform: translateX(0);
+        transition-delay: 0.15s;
+    }
+
+    .sidebar.is-open .nav-item:nth-of-type(3) {
+        transform: translateX(0);
+        transition-delay: 0.19s;
+    }
+
+    .main-content {
+        padding: 24px 20px 28px;
+        width: 100%;
+    }
+
+    .topbar {
+        margin-bottom: 24px;
+    }
+
+    .topbar h2 {
+        font-size: 21px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sidebar,
+    .sidebar-overlay,
+    .hamburger-line,
+    .sidebar .logo,
+    .sidebar .nav-heading,
+    .sidebar .nav-item {
+        transition-duration: 0.01ms !important;
+        transition-delay: 0ms !important;
+    }
 }

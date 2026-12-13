@@ -6,6 +6,8 @@
   "use strict";
 
   let toastTimer = null;
+  let drawerController = null;
+  let drawerInitialized = false;
 
   function showToast(message, type = "success") {
     let toast = document.getElementById("toast");
@@ -45,6 +47,102 @@
       default:
         return list.sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0));
     }
+  }
+
+  function initDrawer() {
+    if (drawerInitialized && drawerController) {
+      return drawerController;
+    }
+
+    const hamburgerButton = document.getElementById("hamburgerButton");
+    const sidebar = document.getElementById("sidebar");
+    const overlay = document.getElementById("sidebarOverlay");
+
+    if (!hamburgerButton || !sidebar) {
+      console.warn("Drawer elements not found:", { hamburgerButton, sidebar });
+      return {
+        open: () => {},
+        close: () => {},
+        toggle: () => {},
+        isOpen: () => false
+      };
+    }
+
+    drawerInitialized = true;
+    const mobileQuery = window.matchMedia("(max-width: 900px)");
+    let isOpen = false;
+
+    function syncState(nextOpen) {
+      const shouldOpen = Boolean(nextOpen && mobileQuery.matches);
+      isOpen = shouldOpen;
+
+      sidebar.classList.toggle("is-open", isOpen);
+      if (overlay) {
+        overlay.classList.toggle("is-open", isOpen);
+        overlay.setAttribute("aria-hidden", String(!isOpen));
+      }
+
+      document.body.classList.toggle("drawer-open", isOpen);
+      hamburgerButton.setAttribute("aria-expanded", String(isOpen));
+      hamburgerButton.setAttribute(
+        "aria-label",
+        isOpen ? "メニューを閉じる" : "メニューを開く"
+      );
+    }
+
+    function open() {
+      syncState(true);
+    }
+
+    function close() {
+      syncState(false);
+    }
+
+    function toggle() {
+      syncState(!isOpen);
+    }
+
+    hamburgerButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggle();
+    });
+
+    if (overlay) {
+      overlay.addEventListener("click", () => {
+        close();
+      });
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && isOpen) {
+        close();
+        hamburgerButton.focus();
+      }
+    });
+
+    const handleMediaChange = () => {
+      if (!mobileQuery.matches) {
+        syncState(false);
+      }
+    };
+
+    if (typeof mobileQuery.addEventListener === "function") {
+      mobileQuery.addEventListener("change", handleMediaChange);
+    } else if (typeof mobileQuery.addListener === "function") {
+      mobileQuery.addListener(handleMediaChange);
+    }
+
+    syncState(false);
+
+    drawerController = {
+      open,
+      close,
+      toggle,
+      isOpen: () => isOpen
+    };
+
+    return drawerController;
   }
 
   function initTabs({ defaultTab = "home", onTabChange } = {}) {
@@ -89,6 +187,10 @@
       if (typeof onTabChange === "function") {
         onTabChange(nextTab);
       }
+
+      if (drawerController && drawerController.isOpen()) {
+        drawerController.close();
+      }
     }
 
     navItems.forEach(item => {
@@ -112,10 +214,17 @@
   global.MyGuitarApp = {
     showToast,
     sortSongs,
-    initTabs
+    initTabs,
+    getDrawer: () => drawerController
   };
 
-  document.addEventListener("DOMContentLoaded", () => {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      drawerController = initDrawer();
+      console.log("My Guitar application initialized.");
+    });
+  } else {
+    drawerController = initDrawer();
     console.log("My Guitar application initialized.");
-  });
+  }
 })(window);

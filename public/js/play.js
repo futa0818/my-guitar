@@ -26,6 +26,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const ALLOWED_SECTIONS = new Set(["イントロ", "アウトロ", "歌詞", "間奏"]);
 
   const shapes = new Map();
+  let currentGroups = [];
+  let resizeRafId = null;
+  let sheetResizeObserver = null;
 
   const MIN_SPEED = Number(speedRange?.min) || 10;
   const MAX_SPEED = Number(speedRange?.max) || 140;
@@ -101,13 +104,12 @@ document.addEventListener("DOMContentLoaded", () => {
     return label;
   }
 
-  // 1文字＝1ブロック（コード図＋その下の文字）で縦セットにして横並びにする
-  function createAlignedSheet(line) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "play-line-content";
-
+  // 1文字＝1ブロック（コード図＋その下の文字）の配列を生成する
+  function buildTokenUnits(line) {
+    const units = [];
     const chars = Array.from(line.text);
     const chordsByPosition = new Map();
+
     line.chords.forEach(chord => {
       if (!chordsByPosition.has(chord.position)) {
         chordsByPosition.set(chord.position, []);
@@ -138,7 +140,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       unit.append(chordBox, charBox);
-      wrapper.appendChild(unit);
+      units.push(unit);
     }
 
     // 行末にコードが置かれている場合だけ末尾ブロックを追加
@@ -159,10 +161,72 @@ document.addEventListener("DOMContentLoaded", () => {
       charBox.textContent = "end";
 
       unit.append(chordBox, charBox);
-      wrapper.appendChild(unit);
+      units.push(unit);
     }
 
-    return wrapper;
+    return units;
+  }
+
+  function createRowElement(units) {
+    const row = document.createElement("div");
+    row.className = "play-line-row";
+
+    const content = document.createElement("div");
+    content.className = "play-line-content";
+    units.forEach(unit => content.appendChild(unit));
+
+    row.appendChild(content);
+    return row;
+  }
+
+  // コンテナ幅を計測し、はみ出すトークンを次の行へ押し出して複数行に分割する
+  function populateWrappedLine(sheet, rawLine, availableWidth) {
+    const parsed = parseLine(rawLine.content || "");
+    const units = buildTokenUnits(parsed);
+
+    if (units.length === 0) {
+      sheet.appendChild(createRowElement([]));
+      return;
+    }
+
+    // 計測用に一時配置して各ブロックの幅を取得
+    const measureRow = document.createElement("div");
+    measureRow.className = "play-line-row is-measuring";
+    const measureContent = document.createElement("div");
+    measureContent.className = "play-line-content";
+    units.forEach(unit => measureContent.appendChild(unit));
+    measureRow.appendChild(measureContent);
+    sheet.appendChild(measureRow);
+
+    const horizontalPadding = window.innerWidth <= 650 ? 16 : 28;
+    const maxRowWidth = Math.max(120, availableWidth - horizontalPadding);
+    const widths = units.map(unit => unit.getBoundingClientRect().width || unit.offsetWidth || 26);
+
+    sheet.removeChild(measureRow);
+
+    const chunks = [];
+    let currentChunk = [];
+    let currentWidth = 0;
+
+    units.forEach((unit, idx) => {
+      const unitWidth = widths[idx];
+      if (currentChunk.length > 0 && currentWidth + unitWidth > maxRowWidth) {
+        chunks.push(currentChunk);
+        currentChunk = [unit];
+        currentWidth = unitWidth;
+      } else {
+        currentChunk.push(unit);
+        currentWidth += unitWidth;
+      }
+    });
+
+    if (currentChunk.length > 0) {
+      chunks.push(currentChunk);
+    }
+
+    chunks.forEach(chunk => {
+      sheet.appendChild(createRowElement(chunk));
+    });
   }
 
   function groupConsecutiveLines(rawLines) {
@@ -201,19 +265,42 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const sheet = document.createElement("div");
     sheet.className = "play-section-sheet";
-
-    group.lines.forEach(rawLine => {
-      const parsed = parseLine(rawLine.content || "");
-      const scroll = document.createElement("div");
-      scroll.className = "play-line-scroll";
-
-      const content = createAlignedSheet(parsed);
-      scroll.appendChild(content);
-      sheet.appendChild(scroll);
-    });
+    sheet.dataset.groupIndex = String(group._index ?? 0);
 
     card.append(heading, sheet);
-    return card;
+    return { card, sheet };
+  }
+
+  function renderWrappedSections() {
+    if (currentGroups.length === 0) return;
+
+    const prevScrollY = window.scrollY;
+    lineList.replaceChildren();
+
+    const sheetEntries = currentGroups.map((group, index) => {
+      const entry = createSectionGroup({ ...group, _index: index });
+      lineList.appendChild(entry.card);
+      return { group, sheet: entry.sheet };
+    });
+
+    sheetEntries.forEach(({ group, sheet }) => {
+      const width = sheet.clientWidth || lineList.clientWidth || window.innerWidth - 64;
+      group.lines.forEach(rawLine => {
+        populateWrappedLine(sheet, rawLine, width);
+      });
+    });
+
+    if (prevScrollY > 0) {
+      window.scrollTo({ top: Math.min(prevScrollY, getMaxScrollY()), behavior: "auto" });
+    }
+  }
+
+  function scheduleWrapRender() {
+    if (resizeRafId !== null) return;
+    resizeRafId = requestAnimationFrame(() => {
+      resizeRafId = null;
+      renderWrappedSections();
+    });
   }
 
   function getSpeed() {
@@ -335,9 +422,19 @@ document.addEventListener("DOMContentLoaded", () => {
     toggleAutoScroll();
   });
 
+  window.addEventListener("resize", scheduleWrapRender);
   window.addEventListener("pagehide", stopAutoScroll);
   updateSpeedDisplay();
   updateToggleButton();
+
+  if (typeof ResizeObserver === "function") {
+    sheetResizeObserver = new ResizeObserver(() => {
+      if (currentGroups.length > 0) {
+        scheduleWrapRender();
+      }
+    });
+    sheetResizeObserver.observe(lineList);
+  }
 
   function renderSong(song) {
     stopAutoScroll();
@@ -365,6 +462,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     const lines = song.lines || [];
+    currentGroups = [];
     lineList.replaceChildren();
 
     if (lines.length === 0) {
@@ -376,10 +474,8 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    const groups = groupConsecutiveLines(lines);
-    groups.forEach(group => {
-      lineList.appendChild(createSectionGroup(group));
-    });
+    currentGroups = groupConsecutiveLines(lines);
+    renderWrappedSections();
 
     status.textContent = "";
   }

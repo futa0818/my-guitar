@@ -13,8 +13,11 @@
 
     <div class="app-container">
 
+        <!-- モバイル用背景オーバーレイ -->
+        <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
+
         <!-- サイドバー -->
-        <aside class="sidebar">
+        <aside class="sidebar" id="sidebar" aria-label="サイドバー">
             <div class="logo">
                 <div class="logo-icon">♪</div>
                 <div>
@@ -47,9 +50,24 @@
         <main class="main-content">
 
             <header class="topbar">
-                <div>
-                    <p class="breadcrumb" id="pageBreadcrumb">MY LIBRARY / HOME</p>
-                    <h2 id="pageTitle">ホーム</h2>
+                <div class="topbar-left">
+                    <button
+                        type="button"
+                        class="hamburger-button"
+                        id="hamburgerButton"
+                        aria-label="メニューを開く"
+                        aria-controls="sidebar"
+                        aria-expanded="false"
+                    >
+                        <span class="hamburger-line" aria-hidden="true"></span>
+                        <span class="hamburger-line" aria-hidden="true"></span>
+                        <span class="hamburger-line" aria-hidden="true"></span>
+                    </button>
+
+                    <div>
+                        <p class="breadcrumb" id="pageBreadcrumb">MY LIBRARY / HOME</p>
+                        <h2 id="pageTitle">ホーム</h2>
+                    </div>
                 </div>
 
                 <div class="topbar-right">

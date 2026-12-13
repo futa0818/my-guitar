@@ -71,6 +71,14 @@ document.addEventListener("DOMContentLoaded", () => {
     syncDeleteMode();
   }
 
+  function formatFetchError(error, fallbackMessage) {
+    const rawMessage = error instanceof Error ? error.message : String(error || "");
+    if (rawMessage === "Failed to fetch" || /NetworkError|Load failed/i.test(rawMessage)) {
+      return `サーバーに接続できませんでした（${location.origin}/api/songs）。node server.js が起動しているか、正しいURLで開いているか確認してください。`;
+    }
+    return rawMessage || fallbackMessage;
+  }
+
   // 追加フォームの中に出すエラー表示
   const formError = document.createElement("p");
   formError.className = "form-error";
@@ -128,8 +136,10 @@ document.addEventListener("DOMContentLoaded", () => {
       console.error("曲一覧取得エラー:", error);
 
       if (songGrid) {
-        songGrid.textContent =
-          "曲を読み込めませんでした。サーバーを確認してください。";
+        songGrid.textContent = formatFetchError(
+          error,
+          "曲を読み込めませんでした。サーバーを確認してください。"
+        );
       }
 
       showToast("曲を読み込めませんでした。", "error");
@@ -325,7 +335,10 @@ document.addEventListener("DOMContentLoaded", () => {
         })
       });
 
-      const result = await response.json();
+      const contentType = response.headers.get("content-type") || "";
+      const result = contentType.includes("application/json")
+        ? await response.json()
+        : { error: await response.text() };
 
       if (!response.ok) {
         throw new Error(result.error || "曲を登録できませんでした。");
@@ -337,7 +350,7 @@ document.addEventListener("DOMContentLoaded", () => {
       showToast(`「${title}」を登録しました`);
     } catch (error) {
       console.error("曲登録エラー:", error);
-      showFormError(error.message);
+      showFormError(formatFetchError(error, "曲を登録できませんでした。"));
     } finally {
       if (submitButton) submitButton.disabled = false;
     }
@@ -354,7 +367,10 @@ document.addEventListener("DOMContentLoaded", () => {
         method: "DELETE"
       });
 
-      const result = await response.json();
+      const contentType = response.headers.get("content-type") || "";
+      const result = contentType.includes("application/json")
+        ? await response.json()
+        : { error: await response.text() };
 
       if (!response.ok) {
         throw new Error(result.error || "削除できませんでした。");
@@ -365,7 +381,7 @@ document.addEventListener("DOMContentLoaded", () => {
       showToast(`「${title}」を削除しました`);
     } catch (error) {
       console.error("曲削除エラー:", error);
-      showToast(error.message, "error");
+      showToast(formatFetchError(error, "削除できませんでした。"), "error");
     }
   }
 

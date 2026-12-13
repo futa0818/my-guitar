@@ -469,38 +469,6 @@
         min-width: 0;
     }
 
-    .sidebar {
-        width: 75px;
-        min-width: 75px;
-        padding: 25px 10px;
-    }
-
-    .logo {
-        justify-content: center;
-        padding: 0;
-    }
-
-    .logo > div:last-child,
-    .nav-heading,
-    .nav-item:not(.active) {
-        display: none;
-    }
-
-    .nav-item {
-        justify-content: center;
-        padding: 14px 5px;
-        font-size: 0;
-    }
-
-    .nav-item span {
-        font-size: 21px;
-    }
-
-    .sidebar-note,
-    .version {
-        display: none;
-    }
-
     .main-content {
         padding: 25px 20px;
     }
