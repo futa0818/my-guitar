@@ -456,6 +456,12 @@
 
     .search-area {
         flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .search-box {
+        flex: 1 1 100%;
+        max-width: none;
     }
 
     .footer {
@@ -591,4 +597,54 @@
     border-color: #a85d5d;
     background: #2a1a1a;
     color: #f0b3b3;
+}
+
+/* ==============================
+   並び替え・設定ビュー
+============================== */
+
+.sort-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sort-label {
+    color: var(--text-sub);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.sort-select {
+    height: 46px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: 12px;
+    outline: none;
+    transition: border 0.2s;
+}
+
+.sort-select:focus {
+    border-color: var(--color-primary-dark);
+}
+
+.settings-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 32px;
+}
+
+.settings-card h2 {
+    font-size: 22px;
+    margin: 10px 0 12px;
+}
+
+.settings-description {
+    color: var(--text-sub);
+    font-size: 13px;
+    line-height: 1.7;
 }

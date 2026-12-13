@@ -3,7 +3,7 @@ const path = require("path");
 const db = require("./database/database");
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
@@ -154,7 +154,6 @@ app.put("/api/songs/:id", (req, res) => {
 });
 
 // 押さえ方（コード図）の入力チェック
-// chords が送られてこなければ null を返し、既存の押さえ方は変更しない
 function parseChordShapes(input) {
   if (input === undefined) return { shapes: null };
 
@@ -204,7 +203,6 @@ function parseStrokePattern(input) {
     return { error: "ストロークは100文字以内で入力してください。" };
   }
 
-  // ↓ / ↑ / ・ / スペース / ハイフンなどを許容（必要に応じて調整）
   const allowedRegex = /^[↓↑・\s-]*$/;
   if (!allowedRegex.test(trimmed)) {
     return { error: "ストロークには ↓ と ↑（および空白・区切り記号）を使用してください。" };
@@ -213,7 +211,6 @@ function parseStrokePattern(input) {
   return { stroke: trimmed };
 }
 
-// 曲の基本情報・歌詞・コード位置・コード図をまとめて保存
 // 曲の基本情報・歌詞・コード位置・コード図をまとめて保存
 app.put("/api/songs/:id/editor", (req, res) => {
   try {
@@ -251,7 +248,6 @@ app.put("/api/songs/:id/editor", (req, res) => {
       return res.status(400).json({ error: parsed.error });
     }
 
-    // ★ 1. ここにストロークの入力チェックを追加
     const parsedStroke = parseStrokePattern(req.body.stroke);
     if (parsedStroke.error) {
       return res.status(400).json({ error: parsedStroke.error });
@@ -275,7 +271,6 @@ app.put("/api/songs/:id/editor", (req, res) => {
         WHERE id = ?
       `).run(title, artist, capo, id);
 
-      // 歌詞
       db.prepare(
         "DELETE FROM song_lines WHERE song_id = ?"
       ).run(id);
@@ -291,7 +286,6 @@ app.put("/api/songs/:id/editor", (req, res) => {
         insertLine.run(id, "歌詞", line, index);
       });
 
-      // コード図（いったん全部消して入れ直す）
       if (parsed.shapes !== null) {
         db.prepare(
           "DELETE FROM chord_shapes WHERE song_id = ?"
@@ -314,7 +308,6 @@ app.put("/api/songs/:id/editor", (req, res) => {
         });
       }
 
-      // ★ 2. トランザクション内にストロークの保存処理を追加
       if (parsedStroke.stroke !== null) {
         db.prepare("DELETE FROM strokes WHERE song_id = ?").run(id);
         if (parsedStroke.stroke !== "") {
@@ -329,7 +322,6 @@ app.put("/api/songs/:id/editor", (req, res) => {
     saveTransaction();
 
     res.json({ message: "曲情報・歌詞・コード図を保存しました。" });
-
   } catch (error) {
     console.error(error);
     res.status(500).json({
@@ -337,6 +329,7 @@ app.put("/api/songs/:id/editor", (req, res) => {
     });
   }
 });
+
 // 曲を削除
 app.delete("/api/songs/:id", (req, res) => {
   try {

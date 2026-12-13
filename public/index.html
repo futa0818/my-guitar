@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -24,20 +23,20 @@
                 </div>
             </div>
 
-            <nav class="sidebar-nav">
+            <nav class="sidebar-nav" aria-label="メインナビゲーション">
                 <p class="nav-heading">MENU</p>
 
-                <a href="#" class="nav-item active">
+                <a href="#home" class="nav-item active" data-tab="home" aria-current="page">
                     <span>▦</span>
                     ホーム
                 </a>
 
-                <a href="#" class="nav-item">
+                <a href="#songs" class="nav-item" data-tab="songs">
                     <span>♫</span>
                     マイソング
                 </a>
 
-                <a href="#" class="nav-item">
+                <a href="#settings" class="nav-item" data-tab="settings">
                     <span>⚙</span>
                     設定
                 </a>
@@ -57,8 +56,8 @@
 
             <header class="topbar">
                 <div>
-                    <p class="breadcrumb">MY LIBRARY / HOME</p>
-                    <h2>ホーム</h2>
+                    <p class="breadcrumb" id="pageBreadcrumb">MY LIBRARY / HOME</p>
+                    <h2 id="pageTitle">ホーム</h2>
                 </div>
 
                 <div class="topbar-right">
@@ -67,98 +66,124 @@
                 </div>
             </header>
 
-            <section class="welcome-section">
-                <div class="welcome-text">
-                    <p class="eyebrow">YOUR PERSONAL MUSIC SPACE</p>
-                    <h2>今日も、音楽を楽しもう。</h2>
-                    <p>好きな曲を登録して、自分だけの弾き語りライブラリを作ろう。</p>
-                </div>
-                <div class="welcome-decoration">♫</div>
-            </section>
-
-            <!-- 統計情報 -->
-            <section class="stats-section">
-                <div class="stat-card">
-                    <div class="stat-icon">♫</div>
-                    <div>
-                        <p>登録曲数</p>
-                        <h3 id="songCount">0 <span>曲</span></h3>
+            <!-- ホーム画面 -->
+            <div id="view-home" class="tab-view" data-view="home">
+                <section class="welcome-section">
+                    <div class="welcome-text">
+                        <p class="eyebrow">YOUR PERSONAL MUSIC SPACE</p>
+                        <h2>今日も、音楽を楽しもう。</h2>
+                        <p>好きな曲を登録して、自分だけの弾き語りライブラリを作ろう。</p>
                     </div>
-                </div>
+                    <div class="welcome-decoration">♫</div>
+                </section>
 
-                <div class="stat-card">
-                    <div class="stat-icon">🎸</div>
-                    <div>
-                        <p>登録アーティスト</p>
-                        <h3 id="artistCount">0 <span>組</span></h3>
-                    </div>
-                </div>
-
-                <div class="stat-card">
-                    <div class="stat-icon">♪</div>
-                    <div>
-                        <p>現在のモード</p>
-                        <h3 class="mode-label">LOCAL</h3>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 曲一覧 -->
-            <section class="library-section">
-
-                <div class="section-header">
-                    <div>
-                        <p class="eyebrow">YOUR COLLECTION</p>
-                        <h2>マイソング</h2>
-                        <p class="section-description">
-                            登録した曲をここから選択できます。
-                        </p>
+                <!-- 統計情報 -->
+                <section class="stats-section">
+                    <div class="stat-card">
+                        <div class="stat-icon">♫</div>
+                        <div>
+                            <p>登録曲数</p>
+                            <h3 id="songCount">0 <span>曲</span></h3>
+                        </div>
                     </div>
 
-                    <button
-    type="button"
-    class="add-button"
-    id="openAddModal"
->
-    <span>＋</span>
-    新しい曲を追加
-</button>
-                </div>
+                    <div class="stat-card">
+                        <div class="stat-icon">🎸</div>
+                        <div>
+                            <p>登録アーティスト</p>
+                            <h3 id="artistCount">0 <span>組</span></h3>
+                        </div>
+                    </div>
 
-                <!-- 検索 -->
-                <div class="search-area">
-                    <div class="search-box">
-                        <span>⌕</span>
-                        <input
-                            type="text"
-                            id="searchInput"
-                            placeholder="曲名・アーティスト名で検索..."
+                    <div class="stat-card">
+                        <div class="stat-icon">♪</div>
+                        <div>
+                            <p>現在のモード</p>
+                            <h3 class="mode-label">LOCAL</h3>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- マイソング画面 -->
+            <div id="view-songs" class="tab-view" data-view="songs" hidden>
+                <section class="library-section">
+
+                    <div class="section-header">
+                        <div>
+                            <p class="eyebrow">YOUR COLLECTION</p>
+                            <h2>マイソング</h2>
+                            <p class="section-description">
+                                登録した曲をここから選択できます。
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="add-button"
+                            id="openAddModal"
                         >
-                        <span class="search-shortcut">SEARCH</span>
+                            <span>＋</span>
+                            新しい曲を追加
+                        </button>
                     </div>
 
-                    <span class="result-count" id="resultCount">
-                        0曲
-                    </span>
-                </div>
+                    <!-- 検索・並び替え -->
+                    <div class="search-area">
+                        <div class="search-box">
+                            <span>⌕</span>
+                            <input
+                                type="text"
+                                id="searchInput"
+                                placeholder="曲名・アーティスト名で検索..."
+                            >
+                            <span class="search-shortcut">SEARCH</span>
+                        </div>
 
-                <!-- 曲カード表示エリア -->
-                <div class="song-grid" id="songGrid">
-                </div>
+                        <div class="sort-controls">
+                            <label for="sortSelect" class="sort-label">並び替え</label>
+                            <select id="sortSelect" class="sort-select">
+                                <option value="newest">新着順</option>
+                                <option value="oldest">登録が古い順</option>
+                                <option value="title-asc">タイトル順（昇順）</option>
+                                <option value="title-desc">タイトル順（降順）</option>
+                            </select>
+                        </div>
 
-                <!-- 検索結果なし -->
-                <div class="empty-state" id="emptyState" hidden>
-                    <div class="empty-icon">♫</div>
-                    <h3 id="emptyTitle">まだ曲が登録されていません</h3>
-                    <p id="emptyMessage">
-                        最初の1曲を登録して、自分だけのライブラリを作りましょう。
+                        <span class="result-count" id="resultCount">
+                            0曲
+                        </span>
+                    </div>
+
+                    <!-- 曲カード表示エリア -->
+                    <div class="song-grid" id="songGrid">
+                    </div>
+
+                    <!-- 検索結果なし -->
+                    <div class="empty-state" id="emptyState" hidden>
+                        <div class="empty-icon">♫</div>
+                        <h3 id="emptyTitle">まだ曲が登録されていません</h3>
+                        <p id="emptyMessage">
+                            最初の1曲を登録して、自分だけのライブラリを作りましょう。
+                        </p>
+                        <button type="button" class="add-button" id="emptyAddButton">
+                            ＋ 最初の曲を追加
+                        </button>
+                    </div>
+
+                </section>
+            </div>
+
+            <!-- 設定画面 -->
+            <div id="view-settings" class="tab-view" data-view="settings" hidden>
+                <section class="settings-card">
+                    <p class="eyebrow">PREFERENCES</p>
+                    <h2>設定</h2>
+                    <p class="settings-description">
+                        設定項目は現在検討中です。今後、並び順の初期値や表示オプションなどを追加予定です。
                     </p>
-                    <button class="add-button" id="emptyAddButton">
-                        ＋ 最初の曲を追加
-                    </button>
-                </div>
-
-            </section>
+                </section>
+            </div>
 
             <footer class="footer">
                 <p>My Guitar © 2026</p>
@@ -168,101 +193,101 @@
         </main>
     </div>
 
-    
-<!-- 新規曲追加モーダル -->
-<div class="modal-overlay" id="addModal" hidden>
-    <div class="modal">
+    <!-- 新規曲追加モーダル -->
+    <div class="modal-overlay" id="addModal" hidden>
+        <div class="modal">
 
-        <div class="modal-header">
-            <div>
-                <p class="eyebrow">NEW SONG</p>
-                <h2>新しい曲を追加</h2>
+            <div class="modal-header">
+                <div>
+                    <p class="eyebrow">NEW SONG</p>
+                    <h2>新しい曲を追加</h2>
+                </div>
+
+                <button
+                    class="close-button"
+                    id="closeAddModal"
+                    type="button"
+                    aria-label="閉じる"
+                >×</button>
             </div>
 
-            <button
-                class="close-button"
-                id="closeAddModal"
-                type="button"
-                aria-label="閉じる"
-            >×</button>
-        </div>
+            <form id="addSongForm">
 
-        <form id="addSongForm">
-
-            <!-- 曲名 -->
-            <label for="songTitle">
-                曲名 <span>*必須</span>
-            </label>
-            <input
-                type="text"
-                id="songTitle"
-                name="title"
-                placeholder="例：ドライフラワー"
-                maxlength="100"
-                required
-            >
-
-            <!-- アーティスト名 -->
-            <label for="songArtist">
-                アーティスト名 <span>*必須</span>
-            </label>
-            <input
-                type="text"
-                id="songArtist"
-                name="artist"
-                placeholder="例：優里"
-                maxlength="100"
-                required
-            >
-
-            <!-- カポ -->
-            <label for="songCapo">
-                カポの位置 <span>*必須</span>
-            </label>
-
-            <div class="capo-input-wrapper">
+                <!-- 曲名 -->
+                <label for="songTitle">
+                    曲名 <span>*必須</span>
+                </label>
                 <input
-                    type="number"
-                    id="songCapo"
-                    name="capo"
-                    min="0"
-                    max="12"
-                    step="1"
-                    value="0"
+                    type="text"
+                    id="songTitle"
+                    name="title"
+                    placeholder="例：ドライフラワー"
+                    maxlength="100"
                     required
                 >
-                <span>フレット</span>
-            </div>
 
-            <p class="form-help">
-                カポを使用しない場合は「0」を入力してください。
-                設定できる範囲は0〜12です。
-            </p>
-
-            <!-- ボタン -->
-            <div class="modal-actions">
-                <button
-                    type="button"
-                    class="cancel-button"
-                    id="cancelAdd"
+                <!-- アーティスト名 -->
+                <label for="songArtist">
+                    アーティスト名 <span>*必須</span>
+                </label>
+                <input
+                    type="text"
+                    id="songArtist"
+                    name="artist"
+                    placeholder="例：優里"
+                    maxlength="100"
+                    required
                 >
-                    キャンセル
-                </button>
 
-                <button
-                    type="submit"
-                    class="add-button"
-                >
-                    曲を追加する
-                </button>
-            </div>
+                <!-- カポ -->
+                <label for="songCapo">
+                    カポの位置 <span>*必須</span>
+                </label>
 
-        </form>
+                <div class="capo-input-wrapper">
+                    <input
+                        type="number"
+                        id="songCapo"
+                        name="capo"
+                        min="0"
+                        max="12"
+                        step="1"
+                        value="0"
+                        required
+                    >
+                    <span>フレット</span>
+                </div>
 
+                <p class="form-help">
+                    カポを使用しない場合は「0」を入力してください。
+                    設定できる範囲は0〜12です。
+                </p>
+
+                <!-- ボタン -->
+                <div class="modal-actions">
+                    <button
+                        type="button"
+                        class="cancel-button"
+                        id="cancelAdd"
+                    >
+                        キャンセル
+                    </button>
+
+                    <button
+                        type="submit"
+                        class="add-button"
+                    >
+                        曲を追加する
+                    </button>
+                </div>
+
+            </form>
+
+        </div>
     </div>
-</div>
-<script src="js/app.js"></script>
-<script src="js/home.js"></script>
+
+    <script src="js/app.js"></script>
+    <script src="js/home.js"></script>
 
 </body>
 </html>

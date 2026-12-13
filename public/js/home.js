@@ -1,11 +1,12 @@
 document.addEventListener("DOMContentLoaded", () => {
   "use strict";
 
-  // HTML要素を取得
   const $ = (id) => document.getElementById(id);
+  const app = window.MyGuitarApp;
 
   const songGrid = $("songGrid");
   const searchInput = $("searchInput");
+  const sortSelect = $("sortSelect");
 
   const modal = $("addModal");
   const openButton = $("openAddModal");
@@ -28,7 +29,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let songs = [];
 
-  // 必要なHTML要素を確認
   const requiredElements = {
     songGrid,
     searchInput,
@@ -48,34 +48,13 @@ document.addEventListener("DOMContentLoaded", () => {
     console.error("HTML要素が見つかりません:", missingElements);
   }
 
-  // ==============================
-  // 通知（alert の代わり）
-  // ==============================
-
-  // 画面の下に数秒だけ出すメッセージ。type は "success" か "error"
-  let toastTimer = null;
-
   function showToast(message, type = "success") {
-    let toast = $("toast");
-
-    if (!toast) {
-      toast = document.createElement("div");
-      toast.id = "toast";
-      toast.setAttribute("role", "status");
-      toast.setAttribute("aria-live", "polite");
-      document.body.appendChild(toast);
+    if (app?.showToast) {
+      app.showToast(message, type);
     }
-
-    toast.textContent = message;
-    toast.className = `toast toast-${type} show`;
-
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toast.classList.remove("show");
-    }, type === "error" ? 4500 : 2500);
   }
 
-  // 追加フォームの中に出すエラー表示（index.html は変えずに JS で用意する）
+  // 追加フォームの中に出すエラー表示
   const formError = document.createElement("p");
   formError.className = "form-error";
   formError.setAttribute("role", "alert");
@@ -94,11 +73,7 @@ document.addEventListener("DOMContentLoaded", () => {
     formError.hidden = true;
   }
 
-  // ==============================
   // モーダル
-  // ==============================
-
-  // モーダルを開く
   function openModal() {
     if (!modal || !form) return;
 
@@ -112,7 +87,6 @@ document.addEventListener("DOMContentLoaded", () => {
     titleInput?.focus();
   }
 
-  // モーダルを閉じる
   function closeModal() {
     if (!modal) return;
 
@@ -120,11 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
     modal.classList.remove("active");
   }
 
-  // ==============================
-  // 曲一覧
-  // ==============================
-
-  // 曲一覧を取得
+  // 曲一覧取得
   async function loadSongs() {
     try {
       const response = await fetch("/api/songs");
@@ -137,7 +107,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
       renderSongs();
       updateStats();
-
     } catch (error) {
       console.error("曲一覧取得エラー:", error);
 
@@ -150,9 +119,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // 曲カード1枚を作る
-  // 構造は home.css に合わせる:
-  //   .song-card > .song-artwork(+ .song-number) と .song-card-content
   function createSongCard(song, number) {
     const card = document.createElement("article");
     card.className = "song-card";
@@ -160,7 +126,6 @@ document.addEventListener("DOMContentLoaded", () => {
     card.setAttribute("role", "link");
     card.setAttribute("aria-label", `${song.title} を開く`);
 
-    // アートワーク（♫ は CSS の ::before で描かれる）
     const artwork = document.createElement("div");
     artwork.className = "song-artwork";
 
@@ -180,14 +145,12 @@ document.addEventListener("DOMContentLoaded", () => {
       await deleteSong(song.id, song.title);
     });
 
-    // Enter / Space でカードを開く操作と混ざらないようにする
     deleteButton.addEventListener("keydown", (event) => {
       event.stopPropagation();
     });
 
     artwork.append(numberLabel, deleteButton);
 
-    // 本文
     const content = document.createElement("div");
     content.className = "song-card-content";
 
@@ -215,7 +178,6 @@ document.addEventListener("DOMContentLoaded", () => {
     content.append(title, artist, meta);
     card.append(artwork, content);
 
-    // クリック / キーボードで演奏（閲覧）画面へ
     const openSong = () => {
       location.href = `play.html?id=${song.id}`;
     };
@@ -234,26 +196,30 @@ document.addEventListener("DOMContentLoaded", () => {
     return card;
   }
 
-  // 曲一覧を表示
   function renderSongs() {
     if (!songGrid) return;
 
     const keyword = searchInput
       ? searchInput.value.trim().toLowerCase()
       : "";
+    const sortType = sortSelect ? sortSelect.value : "newest";
 
     const filteredSongs = songs.filter(song =>
       (song.title || "").toLowerCase().includes(keyword) ||
       (song.artist || "").toLowerCase().includes(keyword)
     );
 
+    const sortedSongs = app?.sortSongs
+      ? app.sortSongs(filteredSongs, sortType)
+      : filteredSongs;
+
     songGrid.replaceChildren();
 
     if (resultCount) {
-      resultCount.textContent = `${filteredSongs.length}曲`;
+      resultCount.textContent = `${sortedSongs.length}曲`;
     }
 
-    if (filteredSongs.length === 0) {
+    if (sortedSongs.length === 0) {
       if (emptyState) emptyState.hidden = false;
 
       if (emptyTitle) {
@@ -268,7 +234,6 @@ document.addEventListener("DOMContentLoaded", () => {
           : "最初の曲を登録してみましょう！";
       }
 
-      // 検索で0件のときは「最初の曲を追加」ボタンは出さない
       if (emptyAddButton) emptyAddButton.hidden = Boolean(keyword);
 
       return;
@@ -276,14 +241,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (emptyState) emptyState.hidden = true;
 
-    filteredSongs.forEach(song => {
-      // 番号は検索しても変わらないよう、全曲の中での順番にする
-      const number = songs.indexOf(song) + 1;
-      songGrid.appendChild(createSongCard(song, number));
+    sortedSongs.forEach((song, index) => {
+      songGrid.appendChild(createSongCard(song, index + 1));
     });
   }
 
-  // 統計を更新（単位の <span> を消さないよう、数字だけ差し替える）
   function setStat(element, value, unit) {
     if (!element) return;
 
@@ -301,10 +263,6 @@ document.addEventListener("DOMContentLoaded", () => {
     );
     setStat(artistCount, artists.size, "組");
   }
-
-  // ==============================
-  // 追加・削除
-  // ==============================
 
   // 曲を追加
   async function addSong(event) {
@@ -355,17 +313,15 @@ document.addEventListener("DOMContentLoaded", () => {
       await loadSongs();
 
       showToast(`「${title}」を登録しました`);
-
     } catch (error) {
       console.error("曲登録エラー:", error);
-      // モーダルは開いたままにして、入力内容を残す
       showFormError(error.message);
     } finally {
       if (submitButton) submitButton.disabled = false;
     }
   }
 
-  // 曲を削除（取り消せない操作なので、確認だけは残す）
+  // 曲を削除
   async function deleteSong(id, title) {
     if (!confirm(`「${title}」を削除しますか？\nコード譜や歌詞も一緒に消えます。`)) {
       return;
@@ -385,34 +341,31 @@ document.addEventListener("DOMContentLoaded", () => {
       await loadSongs();
 
       showToast(`「${title}」を削除しました`);
-
     } catch (error) {
       console.error("曲削除エラー:", error);
       showToast(error.message, "error");
     }
   }
 
-  // ボタンのイベント登録
+  app?.initTabs?.({ defaultTab: "home" });
+
   openButton?.addEventListener("click", openModal);
   emptyAddButton?.addEventListener("click", openModal);
 
   closeButton?.addEventListener("click", closeModal);
   cancelButton?.addEventListener("click", closeModal);
 
-  // フォームのイベント登録
   form?.addEventListener("submit", addSong);
 
-  // 検索
   searchInput?.addEventListener("input", renderSongs);
+  sortSelect?.addEventListener("change", renderSongs);
 
-  // 背景クリックで閉じる
   modal?.addEventListener("click", event => {
     if (event.target === modal) {
       closeModal();
     }
   });
 
-  // ESCキーで閉じる
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") {
       closeModal();

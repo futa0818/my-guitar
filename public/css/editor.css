@@ -146,7 +146,6 @@
   display: flex;
   align-items: flex-end;
   min-height: 38px;
-  /* 歌詞欄の左余白(12px) + 枠線(1px) に合わせる */
   padding: 0 13px;
   white-space: nowrap;
 }
@@ -158,7 +157,6 @@
 }
 
 .character-chord-button {
-  /* スロット（＝文字1つ分）の中央に置く。コード名が長いときは左右にはみ出す */
   position: absolute;
   bottom: 0;
   left: 50%;
@@ -341,6 +339,11 @@
     padding: 18px;
   }
 
+  .shape-picker {
+    grid-template-columns: repeat(6, minmax(38px, 1fr));
+    width: 100%;
+  }
+
   .chord-modal-actions {
     justify-content: stretch;
   }
@@ -353,9 +356,9 @@
 /* 歌詞の行の上に並べるコード図 */
 .line-diagrams {
   display: flex;
-  gap: 10px;
+  gap: 6px;
   overflow-x: auto;
-  padding-bottom: 12px;
+  padding-bottom: 8px;
   margin-bottom: 4px;
 }
 
@@ -364,7 +367,7 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   background: #17231b;
-  padding: 6px 8px;
+  padding: 4px 6px;
   cursor: pointer;
 }
 
@@ -373,20 +376,20 @@
 }
 
 .diagram-missing {
-  min-width: 78px;
-  min-height: 60px;
+  min-width: 58px;
+  min-height: 52px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 2px;
   border-style: dashed;
   color: var(--text-sub);
 }
 
 .diagram-missing strong {
   color: var(--text-main);
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .diagram-missing span {
@@ -397,7 +400,7 @@
 .chord-shape-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
 }
 
 .shape-empty {
@@ -443,7 +446,6 @@
   border-bottom: 2px solid #4a5d4f;
 }
 
-/* 弦 */
 .shape-cell::before {
   content: "";
   position: absolute;
@@ -499,29 +501,6 @@
 .save-button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-.chord-shape-list {
-  gap: 8px;
-}
-
-.line-diagrams {
-  gap: 6px;
-  padding-bottom: 8px;
-}
-
-.diagram-item {
-  padding: 4px 6px;
-}
-
-.diagram-missing {
-  min-width: 58px;
-  min-height: 52px;
-  gap: 2px;
-}
-
-.diagram-missing strong {
-  font-size: 12px;
 }
 
 .stroke-buttons {
