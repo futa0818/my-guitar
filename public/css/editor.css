@@ -469,3 +469,79 @@
   line-height: 26px;
   text-align: center;
 }
+
+.line-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.line-action-button {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #17231b;
+  color: var(--text-main);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 3px 8px;
+}
+
+.line-action-button:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: #294331;
+}
+
+.line-action-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.save-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.chord-shape-list {
+  gap: 8px;
+}
+
+.line-diagrams {
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+.diagram-item {
+  padding: 4px 6px;
+}
+
+.diagram-missing {
+  min-width: 58px;
+  min-height: 52px;
+  gap: 2px;
+}
+
+.diagram-missing strong {
+  font-size: 12px;
+}
+
+.stroke-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stroke-chip {
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #111a14;
+  color: var(--text-main);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.stroke-chip:hover {
+  border-color: var(--color-primary);
+  background: #294331;
+}

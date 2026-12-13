@@ -41,6 +41,28 @@
       </section>
 
       <section class="editor-card">
+        <h2>ストローク（リズムパターン）</h2>
+        <p class="editor-description">
+          ↓（ダウン）・↑（アップ）を組み合わせてリズムパターンを入力します。
+        </p>
+
+        <div class="stroke-buttons" role="group" aria-label="ストローク記号の挿入">
+          <button type="button" class="stroke-chip" data-token="↓">＋ ↓</button>
+          <button type="button" class="stroke-chip" data-token="↑">＋ ↑</button>
+          <button type="button" class="stroke-chip" data-token=" ">＋ 空白</button>
+          <button type="button" id="clearStrokeButton" class="stroke-chip">クリア</button>
+        </div>
+
+        <label for="editorStroke">リズムパターン</label>
+        <input
+          id="editorStroke"
+          type="text"
+          maxlength="100"
+          placeholder="例：↓ ↓ ↑ ↓ ↑"
+        >
+      </section>
+
+      <section class="editor-card">
         <h2>歌詞・コード入力</h2>
 
         <p class="editor-description">

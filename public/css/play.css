@@ -344,3 +344,9 @@
     font-size: 12px;
   }
 }
+
+.play-stroke-value {
+  font-family: monospace;
+  letter-spacing: 0.08em;
+  color: var(--color-primary);
+}

@@ -6,10 +6,13 @@ document.addEventListener("DOMContentLoaded", () => {
   const titleInput = document.getElementById("editorTitle");
   const artistInput = document.getElementById("editorArtist");
   const capoInput = document.getElementById("editorCapo");
+  const strokeInput = document.getElementById("editorStroke");
+  const clearStrokeButton = document.getElementById("clearStrokeButton");
   const lineList = document.getElementById("lineList");
   const addLineButton = document.getElementById("addLineButton");
   const status = document.getElementById("editorStatus");
   const saveButton = document.getElementById("saveButton");
+  const backButton = document.getElementById("backButton");
 
   const chordModal = document.getElementById("chordModal");
   const chordSelect = document.getElementById("chordSelect");
@@ -28,11 +31,34 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let lines = [];
   let activeTarget = null;
+  let isDirty = false;
+  let isSaving = false;
 
   // 登録済みの押さえ方（コード名 → { chord_name, base_fret, positions, fingers }）
   const shapes = new Map();
   // 編集中の押さえ方
   let shapeEditing = null;
+
+  function syncSaveButtonState() {
+    if (isSaving) {
+      saveButton.disabled = true;
+      saveButton.textContent = "保存中...";
+      return;
+    }
+    saveButton.disabled = !isDirty;
+    saveButton.textContent = isDirty ? "保存する" : "変更なし";
+  }
+
+  function markDirty() {
+    isDirty = true;
+    status.textContent = "未保存の変更があります";
+    syncSaveButtonState();
+  }
+
+  function clearDirty() {
+    isDirty = false;
+    syncSaveButtonState();
+  }
 
   if (!songId || !/^\d+$/.test(songId) || Number(songId) <= 0) {
     alert("曲が指定されていません。");
@@ -40,12 +66,47 @@ document.addEventListener("DOMContentLoaded", () => {
     return;
   }
 
-  document.getElementById("backButton").addEventListener("click", () => {
+  window.addEventListener("beforeunload", event => {
+    if (!isDirty || isSaving) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+
+  backButton.addEventListener("click", () => {
+    if (isDirty && !confirm("未保存の変更があります。ホームに戻りますか？")) {
+      return;
+    }
+    isDirty = false;
     location.href = "/";
   });
 
+  [titleInput, artistInput, capoInput, strokeInput].forEach(input => {
+    if (!input) return;
+    input.addEventListener("input", () => {
+      markDirty();
+    });
+  });
+
+  document.querySelectorAll(".stroke-chip[data-token]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (!strokeInput) return;
+      const token = button.dataset.token;
+      const current = strokeInput.value;
+      strokeInput.value = current ? `${current}${token}` : token;
+      markDirty();
+      strokeInput.focus();
+    });
+  });
+
+  if (clearStrokeButton && strokeInput) {
+    clearStrokeButton.addEventListener("click", () => {
+      if (!strokeInput.value) return;
+      strokeInput.value = "";
+      markDirty();
+    });
+  }
+
   // コード名の基準（ここ1か所だけ。server.js の nameRegex と同じ形）
-  // 歌詞の解析と、コード追加時の入力チェックの両方でこれを使う
   const CHORD_NAME_PATTERN = "[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*";
   const CHORD_NAME_REGEX = new RegExp(`^${CHORD_NAME_PATTERN}$`);
 
@@ -104,10 +165,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // 文字幅（px）を、歌詞欄と同じフォントで実測する。
-  // 「ch」だと全角文字の幅が実際の描画とずれるため、ピクセルで揃える。
-  // ※ フォントは editor.css の .line-textarea（16px monospace）と同じにすること
   const LINE_FONT = "16px monospace";
-  const END_SLOT_WIDTH = 24; // 行末の＋ボタンの幅
+  const END_SLOT_WIDTH = 24;
+  const CHORD_AFTER_GAP = 10; // コードを置いた文字の後ろに少し間隔をあける
   const measureContext = document.createElement("canvas").getContext("2d");
   measureContext.font = LINE_FONT;
   const widthCache = new Map();
@@ -119,11 +179,23 @@ document.addEventListener("DOMContentLoaded", () => {
     return widthCache.get(character);
   }
 
+  function hasChordAt(line, index) {
+    return line.chords.some(chord => chord.position === index);
+  }
+
+  function slotWidthFor(line, index) {
+    const chars = Array.from(line.text);
+    if (index >= chars.length) {
+      return END_SLOT_WIDTH;
+    }
+    const base = characterWidth(chars[index]);
+    return hasChordAt(line, index) ? base + CHORD_AFTER_GAP : base;
+  }
+
   // ==============================
   // コード図
   // ==============================
 
-  // 行で使っているコード名を、出てくる順・重複なしで返す
   function uniqueChordNames(chords) {
     const names = [];
 
@@ -136,7 +208,6 @@ document.addEventListener("DOMContentLoaded", () => {
     return names;
   }
 
-  // コード図1つ分（登録済みなら図、未登録なら「未登録」ボタン）
   function createDiagramItem(name) {
     const shape = shapes.get(name);
 
@@ -164,7 +235,6 @@ document.addEventListener("DOMContentLoaded", () => {
     return item;
   }
 
-  // 歌詞1行の上に、その行のコード図を並べる
   function renderDiagramStrip(line, strip) {
     strip.replaceChildren();
 
@@ -176,7 +246,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // 「コードの押さえ方」カード（曲全体のコード一覧）
   function renderShapeList() {
     shapeList.replaceChildren();
 
@@ -205,11 +274,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // 押さえ方の編集画面を開く
   function openShapeEditor(name) {
     const existing = shapes.get(name);
-
-    // 未登録なら、標準の押さえ方があればそれを初期値にする
     const source = existing || ChordLibrary.lookup(name);
 
     shapeEditing = {
@@ -232,7 +298,6 @@ document.addEventListener("DOMContentLoaded", () => {
     shapeEditing = null;
   }
 
-  // クリックで押さえ方を入力する指板を描く
   function renderShapePicker() {
     if (!shapeEditing) return;
 
@@ -242,7 +307,6 @@ document.addEventListener("DOMContentLoaded", () => {
     shapePicker.replaceChildren();
     shapePicker.classList.toggle("is-nut", base_fret === 1);
 
-    // 1段目：×（弾かない）／○（開放）
     positions.forEach((position, s) => {
       const marker = document.createElement("button");
       marker.type = "button";
@@ -259,7 +323,6 @@ document.addEventListener("DOMContentLoaded", () => {
       shapePicker.appendChild(marker);
     });
 
-    // 2段目以降：5フレット分
     for (let r = 0; r < ChordDiagram.FRET_COUNT; r++) {
       const fret = base_fret + r;
 
@@ -276,7 +339,6 @@ document.addEventListener("DOMContentLoaded", () => {
           cell.appendChild(dot);
         }
 
-        // 押さえる → 指番号 1→2→3→4 → 解除（開放）の順に切り替わる
         cell.addEventListener("click", () => {
           if (positions[s] !== fret) {
             positions[s] = fret;
@@ -322,11 +384,7 @@ document.addEventListener("DOMContentLoaded", () => {
           : `「${chars[i]}」の前にコードを追加`;
       }
 
-      const width = i < chars.length
-        ? characterWidth(chars[i])
-        : END_SLOT_WIDTH;
-
-      slot.style.width = `${width}px`;
+      slot.style.width = `${slotWidthFor(line, i)}px`;
 
       button.addEventListener("click", () => {
         openChordPicker(line, i);
@@ -349,6 +407,50 @@ document.addEventListener("DOMContentLoaded", () => {
     number.className = "line-number";
     number.textContent = `LINE ${index + 1}`;
 
+    const actions = document.createElement("div");
+    actions.className = "line-actions";
+
+    const upButton = document.createElement("button");
+    upButton.type = "button";
+    upButton.className = "line-action-button";
+    upButton.textContent = "↑";
+    upButton.title = "上の行と入れ替え";
+    upButton.disabled = index === 0;
+    upButton.addEventListener("click", () => {
+      if (index === 0) return;
+      [lines[index - 1], lines[index]] = [lines[index], lines[index - 1]];
+      markDirty();
+      renderLines();
+    });
+
+    const downButton = document.createElement("button");
+    downButton.type = "button";
+    downButton.className = "line-action-button";
+    downButton.textContent = "↓";
+    downButton.title = "下の行と入れ替え";
+    downButton.disabled = index === lines.length - 1;
+    downButton.addEventListener("click", () => {
+      if (index >= lines.length - 1) return;
+      [lines[index], lines[index + 1]] = [lines[index + 1], lines[index]];
+      markDirty();
+      renderLines();
+    });
+
+    const duplicateButton = document.createElement("button");
+    duplicateButton.type = "button";
+    duplicateButton.className = "line-action-button";
+    duplicateButton.textContent = "複製";
+    duplicateButton.title = "この行を下に複製";
+    duplicateButton.addEventListener("click", () => {
+      const cloned = {
+        text: line.text,
+        chords: line.chords.map(c => ({ ...c }))
+      };
+      lines.splice(index + 1, 0, cloned);
+      markDirty();
+      renderLines();
+    });
+
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.className = "delete-line-button";
@@ -360,12 +462,13 @@ document.addEventListener("DOMContentLoaded", () => {
       } else {
         lines.splice(index, 1);
       }
+      markDirty();
       renderLines();
     });
 
-    header.append(number, deleteButton);
+    actions.append(upButton, downButton, duplicateButton, deleteButton);
+    header.append(number, actions);
 
-    // この行のコード図（歌詞の上に並べる）
     const strip = document.createElement("div");
     strip.className = "line-diagrams";
     renderDiagramStrip(line, strip);
@@ -386,11 +489,13 @@ document.addEventListener("DOMContentLoaded", () => {
     textarea.placeholder = "ここに歌詞を入力してください";
 
     function updateWidth() {
-      const textWidth = Array.from(line.text)
-        .reduce((sum, character) => sum + characterWidth(character), 0);
+      const chars = Array.from(line.text);
+      const slotsWidth = chars.reduce(
+        (sum, _, idx) => sum + slotWidthFor(line, idx),
+        0
+      );
 
-      // 文字幅 ＋ 左右の余白（12px×2）＋ 枠線（1px×2）＋ 行末の＋ボタン
-      const width = `${Math.ceil(Math.max(textWidth + 26 + END_SLOT_WIDTH, 280))}px`;
+      const width = `${Math.ceil(Math.max(slotsWidth + 26 + END_SLOT_WIDTH, 280))}px`;
       textarea.style.width = width;
       content.style.width = width;
     }
@@ -443,10 +548,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
       line.text = newText;
 
+      markDirty();
       updateWidth();
       renderToolbar(line, toolbar);
-
-      // 文字の編集でコードが消えることがあるので、コード図も更新
       renderDiagramStrip(line, strip);
       renderShapeList();
     });
@@ -471,7 +575,6 @@ document.addEventListener("DOMContentLoaded", () => {
     renderShapeList();
   }
 
-  // コード選択画面を開く
   function openChordPicker(line, position) {
     activeTarget = { line, position };
 
@@ -513,7 +616,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // 選んだコードを配置する
   applyChordButton.addEventListener("click", () => {
     if (!activeTarget) return;
 
@@ -538,18 +640,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
     line.chords.sort((a, b) => a.position - b.position);
 
-    // まだ押さえ方が未登録なら、標準の押さえ方を自動で設定する
-    // （登録済みの押さえ方は上書きしない）
     if (!shapes.has(chordName)) {
       const preset = ChordLibrary.lookup(chordName);
       if (preset) shapes.set(chordName, ChordDiagram.normalizeShape(preset));
     }
 
+    markDirty();
     renderLines();
     closeChordPicker();
   });
 
-  // コードを削除する
   removeChordButton.addEventListener("click", () => {
     if (!activeTarget) return;
 
@@ -559,6 +659,7 @@ document.addEventListener("DOMContentLoaded", () => {
       chord => chord.position !== position
     );
 
+    markDirty();
     renderLines();
     closeChordPicker();
   });
@@ -579,7 +680,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // 開始フレットを変えたら指板を描き直す
   shapeBaseFret.addEventListener("input", () => {
     if (!shapeEditing) return;
 
@@ -591,7 +691,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // 登録
   applyShapeButton.addEventListener("click", () => {
     if (!shapeEditing) return;
 
@@ -619,30 +718,30 @@ document.addEventListener("DOMContentLoaded", () => {
       fingers: positions.map((position, s) => (position > 0 ? fingers[s] : 0))
     });
 
+    markDirty();
     closeShapeEditor();
     renderLines();
   });
 
-  // 登録を削除
   removeShapeButton.addEventListener("click", () => {
     if (!shapeEditing) return;
 
     shapes.delete(shapeEditing.name);
 
+    markDirty();
     closeShapeEditor();
     renderLines();
   });
 
-  // 歌詞の行を追加
   addLineButton.addEventListener("click", () => {
     lines.push({ text: "", chords: [] });
+    markDirty();
     renderLines();
 
     const lastLine = lineList.lastElementChild;
     lastLine?.querySelector("textarea")?.focus();
   });
 
-  // 曲データを読み込む
   async function loadSong() {
     try {
       const response = await fetch(`/api/songs/${songId}`);
@@ -657,7 +756,11 @@ document.addEventListener("DOMContentLoaded", () => {
       artistInput.value = song.artist || "";
       capoInput.value = song.capo ?? 0;
 
-      // 登録済みの押さえ方
+      if (strokeInput) {
+        const firstStroke = Array.isArray(song.strokes) ? song.strokes[0] : null;
+        strokeInput.value = firstStroke?.pattern || firstStroke?.stroke || "";
+      }
+
       shapes.clear();
       (song.chords || []).forEach(row => {
         const shape = ChordDiagram.normalizeShape(row);
@@ -673,15 +776,17 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       renderLines();
+      clearDirty();
+      status.textContent = "";
 
     } catch (error) {
       console.error(error);
       alert(error.message);
+      isDirty = false;
       location.href = "/";
     }
   }
 
-  // 保存
   form.addEventListener("submit", async event => {
     event.preventDefault();
 
@@ -689,6 +794,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const artist = artistInput.value.trim();
     const capoText = capoInput.value.trim();
     const capo = Number(capoText);
+    const stroke = strokeInput ? strokeInput.value.trim() : "";
 
     if (!title || !artist || capoText === "") {
       alert("曲名・アーティスト名・カポを入力してください。");
@@ -703,7 +809,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const lyrics = lines.map(serializeLine).join("\n");
 
-    // 押さえ方（コード図）
     const chords = Array.from(shapes.values()).map(shape => ({
       chord_name: shape.chord_name,
       base_fret: shape.base_fret,
@@ -711,8 +816,8 @@ document.addEventListener("DOMContentLoaded", () => {
       fingers: shape.fingers
     }));
 
-    saveButton.disabled = true;
-    saveButton.textContent = "保存中...";
+    isSaving = true;
+    syncSaveButtonState();
     status.textContent = "";
 
     try {
@@ -725,6 +830,7 @@ document.addEventListener("DOMContentLoaded", () => {
           title,
           artist,
           capo,
+          stroke,
           lyrics,
           chords
         })
@@ -736,17 +842,19 @@ document.addEventListener("DOMContentLoaded", () => {
         throw new Error(result.error || "保存できませんでした。");
       }
 
-      status.textContent = "保存しました！";
-      alert("曲情報・歌詞・コード位置・コード図を保存しました！");
+      isDirty = false;
+      status.textContent = "保存しました！演奏画面に移動します...";
+      location.href = `play.html?id=${encodeURIComponent(songId)}`;
 
     } catch (error) {
       console.error(error);
       alert(error.message);
     } finally {
-      saveButton.disabled = false;
-      saveButton.textContent = "保存する";
+      isSaving = false;
+      syncSaveButtonState();
     }
   });
 
+  syncSaveButtonState();
   loadSong();
 });

@@ -193,6 +193,27 @@ function parseChordShapes(input) {
   return { shapes };
 }
 
+function parseStrokePattern(input) {
+  if (input === undefined) return { stroke: null };
+  if (typeof input !== "string") {
+    return { error: "ストロークの形式が正しくありません。" };
+  }
+
+  const trimmed = input.trim();
+  if (trimmed.length > 100) {
+    return { error: "ストロークは100文字以内で入力してください。" };
+  }
+
+  // ↓ / ↑ / ・ / スペース / ハイフンなどを許容（必要に応じて調整）
+  const allowedRegex = /^[↓↑・\s-]*$/;
+  if (!allowedRegex.test(trimmed)) {
+    return { error: "ストロークには ↓ と ↑（および空白・区切り記号）を使用してください。" };
+  }
+
+  return { stroke: trimmed };
+}
+
+// 曲の基本情報・歌詞・コード位置・コード図をまとめて保存
 // 曲の基本情報・歌詞・コード位置・コード図をまとめて保存
 app.put("/api/songs/:id/editor", (req, res) => {
   try {
@@ -228,6 +249,12 @@ app.put("/api/songs/:id/editor", (req, res) => {
     const parsed = parseChordShapes(req.body.chords);
     if (parsed.error) {
       return res.status(400).json({ error: parsed.error });
+    }
+
+    // ★ 1. ここにストロークの入力チェックを追加
+    const parsedStroke = parseStrokePattern(req.body.stroke);
+    if (parsedStroke.error) {
+      return res.status(400).json({ error: parsedStroke.error });
     }
 
     const existing = db.prepare(
@@ -285,6 +312,17 @@ app.put("/api/songs/:id/editor", (req, res) => {
             JSON.stringify(shape.fingers)
           );
         });
+      }
+
+      // ★ 2. トランザクション内にストロークの保存処理を追加
+      if (parsedStroke.stroke !== null) {
+        db.prepare("DELETE FROM strokes WHERE song_id = ?").run(id);
+        if (parsedStroke.stroke !== "") {
+          db.prepare(`
+            INSERT INTO strokes (song_id, pattern)
+            VALUES (?, ?)
+          `).run(id, parsedStroke.stroke);
+        }
       }
     });
 

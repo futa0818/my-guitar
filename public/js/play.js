@@ -8,6 +8,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const titleElement = $("songTitle");
   const artistElement = $("songArtist");
   const capoElement = $("songCapo");
+  const strokeElement = $("songStroke");
   const lineList = $("lineList");
   const status = $("playStatus");
   const editButton = $("editButton");
@@ -205,6 +206,13 @@ document.addEventListener("DOMContentLoaded", () => {
     capoElement.textContent = Number(song.capo) === 0
       ? "なし"
       : `${song.capo} フレット`;
+
+    if (strokeElement) {
+      const strokeRow = Array.isArray(song.strokes) ? song.strokes[0] : null;
+      const strokeText = strokeRow?.pattern || strokeRow?.stroke || "";
+      strokeElement.textContent = strokeText || "—";
+    }
+
     document.title = `${song.title || "曲"} | My Guitar`;
     editButton.disabled = false;
 
@@ -248,6 +256,7 @@ document.addEventListener("DOMContentLoaded", () => {
       titleElement.textContent = "曲を読み込めませんでした";
       artistElement.textContent = "";
       capoElement.textContent = "—";
+      if (strokeElement) strokeElement.textContent = "—";
       editButton.disabled = true;
       showError(error.message || "曲を読み込めませんでした。サーバーを確認してください。");
     }
