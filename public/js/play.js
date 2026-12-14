@@ -199,37 +199,150 @@ document.addEventListener("DOMContentLoaded", () => {
     return wrapper;
   }
 
-  // アルペジオのマス目（表示専用。上が1弦、左から順に弾く）
-  function createArpeggioView(arpeggio) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "play-arp";
+  // ==============================
+  // アルペジオの表示（上が1弦、下が6弦。左の列から順に弾く）
+  // ==============================
+
+  // 末尾の何も入っていない列は表示しない
+  function trimColumns(columns) {
+    let end = columns.length;
+
+    while (end > 0) {
+      const column = columns[end - 1];
+      const empty = !column.chord && !column.lyric &&
+        column.notes.every(note => note === null);
+      if (!empty) break;
+      end--;
+    }
+
+    return columns.slice(0, end);
+  }
+
+  // 歌詞欄の始まり（先頭の列と、コードがある列）
+  function isSegmentStart(column, index) {
+    return index === 0 || Boolean(column.chord);
+  }
+
+  // 1段に入る列数に分ける。できるだけコードの区切りで折り返す
+  function splitColumns(columns, maxPerRow) {
+    const segments = [];
+
+    columns.forEach((column, index) => {
+      if (isSegmentStart(column, index)) segments.push([]);
+      segments[segments.length - 1].push(index);
+    });
+
+    const rows = [];
+    let current = [];
+
+    segments.forEach(segment => {
+      if (current.length > 0 && current.length + segment.length > maxPerRow) {
+        rows.push(current);
+        current = [];
+      }
+
+      segment.forEach(index => {
+        if (current.length >= maxPerRow) {
+          rows.push(current);
+          current = [];
+        }
+        current.push(index);
+      });
+    });
+
+    if (current.length > 0) rows.push(current);
+
+    return rows;
+  }
+
+  function createArpeggioBlock(columns, indexes, labelWidth, columnWidth) {
+    const block = document.createElement("div");
+    block.className = "play-arp-block";
 
     const grid = document.createElement("div");
     grid.className = "play-arp-grid";
+    grid.style.gridTemplateColumns =
+      `${labelWidth}px repeat(${indexes.length}, ${columnWidth}px)`;
+
+    function place(element, gridColumn, gridRow) {
+      element.style.gridColumn = gridColumn;
+      element.style.gridRow = String(gridRow);
+      grid.appendChild(element);
+    }
 
     for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
-      const row = document.createElement("div");
-      row.className = "play-arp-row";
-
       const label = document.createElement("span");
       label.className = "play-arp-string";
       label.textContent = `${stringNumber}弦`;
-      row.appendChild(label);
-
-      arpeggio.forEach(step => {
-        const cell = document.createElement("span");
-        cell.className = "play-arp-cell";
-        if (step.includes(stringNumber)) {
-          cell.classList.add("is-on");
-        }
-        row.appendChild(cell);
-      });
-
-      grid.appendChild(row);
+      place(label, "1", stringNumber + 1);
     }
 
-    wrapper.appendChild(grid);
-    return wrapper;
+    indexes.forEach((columnIndex, i) => {
+      const column = columns[columnIndex];
+      const gridColumn = String(i + 2);
+
+      const head = document.createElement("div");
+      head.className = "play-arp-head";
+      if (column.chord) head.appendChild(createChordNode(column.chord));
+      place(head, gridColumn, 1);
+
+      column.notes.forEach((note, noteIndex) => {
+        const cell = document.createElement("div");
+        cell.className = "play-arp-cell";
+
+        if (note !== null) {
+          const number = document.createElement("span");
+          number.className = "play-arp-number";
+          number.textContent = String(note);
+          cell.appendChild(number);
+        }
+
+        place(cell, gridColumn, noteIndex + 2);
+      });
+    });
+
+    // コードごとの歌詞
+    indexes.forEach((columnIndex, i) => {
+      const column = columns[columnIndex];
+      const isStart = isSegmentStart(column, columnIndex);
+
+      // 段の先頭が区切りの途中なら、歌詞は前の段に表示済み
+      if (!isStart) return;
+
+      let span = 1;
+      while (
+        i + span < indexes.length &&
+        !isSegmentStart(columns[indexes[i + span]], indexes[i + span])
+      ) {
+        span++;
+      }
+
+      const lyric = document.createElement("div");
+      lyric.className = "play-arp-lyric";
+      lyric.textContent = column.lyric;
+      place(lyric, `${i + 2} / span ${span}`, 8);
+    });
+
+    block.appendChild(grid);
+    return block;
+  }
+
+  function populateArpeggioLine(sheet, rawColumns, availableWidth) {
+    const columns = trimColumns(rawColumns);
+    if (columns.length === 0) return;
+
+    const isNarrow = window.innerWidth <= 650;
+    const labelWidth = 28;
+    const columnWidth = isNarrow ? 48 : 64;
+    const padding = isNarrow ? 16 : 28;
+    const maxPerRow = Math.max(
+      1,
+      Math.floor((availableWidth - padding - labelWidth) / columnWidth)
+    );
+
+    splitColumns(columns, maxPerRow).forEach(indexes => {
+      sheet.appendChild(createArpeggioBlock(columns, indexes, labelWidth, columnWidth));
+    });
   }
 
   // コンテナ幅を計測し、はみ出すトークンを次の行へ押し出して複数行に分割する
@@ -339,27 +452,20 @@ document.addEventListener("DOMContentLoaded", () => {
     sheetEntries.forEach(({ group, sheet }) => {
       const width = sheet.clientWidth || lineList.clientWidth || window.innerWidth - 64;
       let previousStyle = "";
-      let previousPattern = "";
 
       group.lines.forEach(rawLine => {
         const style = normalizePlayStyle(rawLine.play_style);
         if (style !== previousStyle) {
           sheet.appendChild(createPlayStyleLabel(style));
           previousStyle = style;
-          previousPattern = "";
         }
 
-        const arpeggio = Array.isArray(rawLine.arpeggio) ? rawLine.arpeggio : [];
-        if (style === "アルペジオ" && arpeggio.some(step => step.length > 0)) {
-          // 弦を選んだ順番が違うだけなら、同じパターンとみなす
-          const pattern = JSON.stringify(arpeggio.map(step => [...step].sort()));
-          if (pattern !== previousPattern) {
-            sheet.appendChild(createArpeggioView(arpeggio));
-            previousPattern = pattern;
-          }
+        const columns = Array.isArray(rawLine.arpeggio) ? rawLine.arpeggio : [];
+        if (style === "アルペジオ" && columns.length > 0) {
+          populateArpeggioLine(sheet, columns, width);
+        } else {
+          populateWrappedLine(sheet, rawLine, width);
         }
-
-        populateWrappedLine(sheet, rawLine, width);
       });
     });
 

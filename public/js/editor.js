@@ -34,11 +34,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const SECTION_OPTIONS = ["イントロ", "歌詞", "間奏", "アウトロ"];
   const PLAY_STYLE_OPTIONS = ["ストローク", "アルペジオ"];
-  const ARPEGGIO_DEFAULT_STEPS = 8;
-  const ARPEGGIO_MIN_STEPS = 4;
-  const ARPEGGIO_MAX_STEPS = 16;
+  const ARPEGGIO_DEFAULT_COLUMNS = 8;
+  const ARPEGGIO_COLUMNS_PER_CHORD = 4;
+  const ARPEGGIO_MAX_COLUMNS = 64;
+  const MAX_FRET = 24;
 
   let lines = [];
+  // コード選択画面の対象
   let activeTarget = null;
   let isDirty = false;
   let isSaving = false;
@@ -58,13 +60,22 @@ document.addEventListener("DOMContentLoaded", () => {
     return rawStyle === "アルペジオ" ? "アルペジオ" : "ストローク";
   }
 
-  function createEmptyArpeggio() {
-    return Array.from({ length: ARPEGGIO_DEFAULT_STEPS }, () => []);
+  // notes は1弦〜6弦の順（数字はフレット、null は弾かない）
+  function createColumn(chord = "", lyric = "") {
+    return { chord, lyric, notes: [null, null, null, null, null, null] };
   }
 
-  function copyArpeggio(arpeggio) {
-    return Array.isArray(arpeggio)
-      ? arpeggio.map(step => (Array.isArray(step) ? [...step] : []))
+  function createEmptyColumns() {
+    return Array.from({ length: ARPEGGIO_DEFAULT_COLUMNS }, () => createColumn());
+  }
+
+  function copyColumns(columns) {
+    return Array.isArray(columns)
+      ? columns.map(column => ({
+          chord: column.chord,
+          lyric: column.lyric,
+          notes: [...column.notes]
+        }))
       : [];
   }
 
@@ -73,10 +84,17 @@ document.addEventListener("DOMContentLoaded", () => {
     return {
       section: normalizeSection(section),
       playStyle: style,
-      arpeggio: style === "アルペジオ" ? createEmptyArpeggio() : [],
+      arpeggio: style === "アルペジオ" ? createEmptyColumns() : [],
       text: "",
       chords: []
     };
+  }
+
+  function chordNamesOf(line) {
+    if (line.playStyle === "アルペジオ") {
+      return line.arpeggio.map(column => column.chord).filter(Boolean);
+    }
+    return uniqueChordNames(line.chords);
   }
 
   function syncSaveButtonState() {
@@ -146,7 +164,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // コード名の基準（ここ1か所だけ。server.js の nameRegex と同じ形）
+  // コード名の基準（ここ1か所だけ。server.js の CHORD_NAME_REGEX と同じ形）
   const CHORD_NAME_PATTERN = "[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*";
   const CHORD_NAME_REGEX = new RegExp(`^${CHORD_NAME_PATTERN}$`);
 
@@ -173,19 +191,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
     text += content.slice(lastIndex);
 
-    const style = normalizePlayStyle(playStyle);
-    let steps = copyArpeggio(arpeggio);
-    if (style === "アルペジオ" && steps.length === 0) {
-      steps = createEmptyArpeggio();
-    }
-
-    return {
+    const line = {
       section: normalizeSection(section),
-      playStyle: style,
-      arpeggio: steps,
+      playStyle: normalizePlayStyle(playStyle),
+      arpeggio: copyColumns(arpeggio),
       text,
       chords
     };
+
+    if (line.playStyle === "アルペジオ" && line.arpeggio.length === 0) {
+      line.arpeggio = columnsFromLine(line);
+    }
+
+    return line;
   }
 
   // コード位置を含む保存用テキストに戻す
@@ -214,6 +232,66 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     return result;
+  }
+
+  // ストロークの歌詞とコードを、アルペジオの列に変換する
+  function columnsFromLine(line) {
+    const chars = Array.from(line.text);
+    const chords = [...line.chords].sort((a, b) => a.position - b.position);
+    const segments = [];
+
+    const firstPosition = chords.length > 0 ? chords[0].position : chars.length;
+    if (firstPosition > 0) {
+      segments.push({ chord: "", lyric: chars.slice(0, firstPosition).join("") });
+    }
+
+    chords.forEach((chord, i) => {
+      const end = i + 1 < chords.length ? chords[i + 1].position : chars.length;
+      segments.push({
+        chord: chord.name,
+        lyric: chars.slice(chord.position, end).join("")
+      });
+    });
+
+    if (segments.length === 0) return createEmptyColumns();
+
+    const perChord = Math.max(1, Math.min(
+      ARPEGGIO_COLUMNS_PER_CHORD,
+      Math.floor(ARPEGGIO_MAX_COLUMNS / segments.length)
+    ));
+    const columns = [];
+
+    segments.forEach(segment => {
+      columns.push(createColumn(segment.chord, segment.lyric));
+      for (let i = 1; i < perChord; i++) columns.push(createColumn());
+    });
+
+    while (columns.length < ARPEGGIO_DEFAULT_COLUMNS) columns.push(createColumn());
+
+    return columns;
+  }
+
+  // アルペジオの列から、歌詞とコード位置を作る
+  function deriveFromColumns(columns) {
+    let text = "";
+    const chords = [];
+
+    columns.forEach((column, index) => {
+      if (!column.chord && index !== 0) return;
+
+      if (column.chord) {
+        chords.push({ position: Array.from(text).length, name: column.chord });
+      }
+
+      let lyric = column.lyric;
+      // 歌詞が空のコードが続くと位置が重なるので、空白を1つ入れる
+      if (column.chord && !lyric && columns.slice(index + 1).some(next => next.chord)) {
+        lyric = " ";
+      }
+      text += lyric;
+    });
+
+    return { text, chords };
   }
 
   function findChordAt(line, index) {
@@ -314,7 +392,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const names = [];
 
     lines.forEach(line => {
-      uniqueChordNames(line.chords).forEach(name => {
+      chordNamesOf(line).forEach(name => {
         if (!names.includes(name)) names.push(name);
       });
     });
@@ -451,7 +529,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       button.addEventListener("click", () => {
-        openChordPicker(line, i);
+        openStrokeChordPicker(line, i);
       });
 
       chordBox.appendChild(button);
@@ -476,125 +554,258 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ==============================
-  // アルペジオの編集（上が1弦、下が6弦。左から順に弾く）
+  // アルペジオの編集（上が1弦、下が6弦。左の列から順に弾く）
   // ==============================
 
-  function createSmallButton(text, onClick) {
+  function createSmallButton(text, title, onClick) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "line-action-button";
     button.textContent = text;
+    button.title = title;
     button.addEventListener("click", onClick);
     return button;
   }
 
-  function createArpeggioPanel(line) {
+  // その列で使うコード（なければ左側の列のコード）
+  function chordForColumn(columns, index) {
+    for (let i = index; i >= 0; i--) {
+      if (columns[i].chord) return columns[i].chord;
+    }
+    return "";
+  }
+
+  // コードの押さえ方から、その弦の最初の数字を決める
+  function defaultFret(chordName, stringNumber) {
+    if (!chordName) return null;
+
+    let shape = shapes.get(chordName);
+    if (!shape) {
+      const preset = ChordLibrary.lookup(chordName);
+      if (preset) shape = ChordDiagram.normalizeShape(preset);
+    }
+    if (!shape) return null;
+
+    // positions は6弦→1弦の順
+    const fret = shape.positions[6 - stringNumber];
+    return fret >= 0 ? fret : null;
+  }
+
+  // その列より左で、歌詞欄を持っている列の番号
+  function segmentStartBefore(columns, index) {
+    for (let i = index - 1; i > 0; i--) {
+      if (columns[i].chord) return i;
+    }
+    return 0;
+  }
+
+  function preventEnterSubmit(input) {
+    input.addEventListener("keydown", event => {
+      if (event.key === "Enter") event.preventDefault();
+    });
+  }
+
+  function createNoteInput(columns, columnIndex, stringNumber) {
+    const column = columns[columnIndex];
+    const noteIndex = stringNumber - 1;
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "numeric";
+    input.autocomplete = "off";
+    input.className = "arp-note";
+    input.ariaLabel = `${columnIndex + 1}列目 ${stringNumber}弦`;
+    input.value = column.notes[noteIndex] === null ? "" : String(column.notes[noteIndex]);
+    input.classList.toggle("has-value", input.value !== "");
+
+    function update() {
+      // 全角数字も受け付ける
+      let digits = input.value.normalize("NFKC").replace(/[^0-9]/g, "").slice(0, 2);
+      if (Number(digits) > MAX_FRET) digits = digits.slice(0, 1);
+      if (input.value !== digits) input.value = digits;
+
+      column.notes[noteIndex] = digits === "" ? null : Number(digits);
+      input.classList.toggle("has-value", digits !== "");
+      markDirty();
+    }
+
+    input.addEventListener("click", () => {
+      if (input.value === "") {
+        const fret = defaultFret(chordForColumn(columns, columnIndex), stringNumber);
+        if (fret !== null) {
+          input.value = String(fret);
+          update();
+        }
+      }
+      input.select();
+    });
+
+    input.addEventListener("input", event => {
+      if (!event.isComposing) update();
+    });
+    input.addEventListener("compositionend", update);
+    preventEnterSubmit(input);
+
+    return input;
+  }
+
+  function insertColumn(line, index) {
+    if (line.arpeggio.length >= ARPEGGIO_MAX_COLUMNS) return;
+    line.arpeggio.splice(index, 0, createColumn());
+    markDirty();
+    renderLines();
+  }
+
+  // 列を削除する。コードと歌詞は隣に引き継ぐ
+  function deleteColumn(line, index) {
+    const columns = line.arpeggio;
+    if (columns.length <= 1) return;
+
+    const column = columns[index];
+    const next = columns[index + 1];
+
+    if (column.chord && next && !next.chord) {
+      next.chord = column.chord;
+      next.lyric = column.lyric + next.lyric;
+    } else if (column.lyric) {
+      if (index > 0) {
+        columns[segmentStartBefore(columns, index)].lyric += column.lyric;
+      } else if (next) {
+        next.lyric = column.lyric + next.lyric;
+      }
+    }
+
+    columns.splice(index, 1);
+    markDirty();
+    renderLines();
+  }
+
+  function openColumnChordPicker(line, index) {
+    const columns = line.arpeggio;
+    const column = columns[index];
+
+    openChordPicker(
+      column.chord,
+      name => {
+        column.chord = name;
+      },
+      () => {
+        column.chord = "";
+        // 歌詞は左側の歌詞欄につなげる
+        if (index > 0) {
+          columns[segmentStartBefore(columns, index)].lyric += column.lyric;
+          column.lyric = "";
+        }
+      }
+    );
+  }
+
+  function createArpeggioEditor(line) {
+    const columns = line.arpeggio;
+
     const panel = document.createElement("div");
     panel.className = "arp-panel";
 
-    function render(scrollLeft = 0) {
-      panel.replaceChildren();
+    const scroll = document.createElement("div");
+    scroll.className = "line-scroll";
 
-      const header = document.createElement("div");
-      header.className = "arp-header";
+    const grid = document.createElement("div");
+    grid.className = "arp-grid";
+    grid.style.gridTemplateColumns = `36px repeat(${columns.length}, 72px)`;
 
-      const title = document.createElement("span");
-      title.className = "arp-title";
-      title.textContent = `アルペジオ（${line.arpeggio.length}マス・左から順に弾く）`;
-
-      const scroll = document.createElement("div");
-      scroll.className = "arp-scroll";
-
-      const minusButton = createSmallButton("− 減らす", () => {
-        if (line.arpeggio.length <= ARPEGGIO_MIN_STEPS) return;
-        line.arpeggio.pop();
-        markDirty();
-        render(scroll.scrollLeft);
-      });
-      minusButton.disabled = line.arpeggio.length <= ARPEGGIO_MIN_STEPS;
-
-      const plusButton = createSmallButton("＋ 増やす", () => {
-        if (line.arpeggio.length >= ARPEGGIO_MAX_STEPS) return;
-        line.arpeggio.push([]);
-        markDirty();
-        render(scroll.scrollLeft);
-      });
-      plusButton.disabled = line.arpeggio.length >= ARPEGGIO_MAX_STEPS;
-
-      const clearButton = createSmallButton("クリア", () => {
-        line.arpeggio = line.arpeggio.map(() => []);
-        markDirty();
-        render(scroll.scrollLeft);
-      });
-
-      header.append(title, minusButton, plusButton, clearButton);
-
-      const grid = document.createElement("div");
-      grid.className = "arp-grid";
-
-      // 一番上の番号の行
-      const numberRow = document.createElement("div");
-      numberRow.className = "arp-row";
-
-      const corner = document.createElement("span");
-      corner.className = "arp-string-label";
-      numberRow.appendChild(corner);
-
-      line.arpeggio.forEach((_, stepIndex) => {
-        const number = document.createElement("span");
-        number.className = "arp-number";
-        number.textContent = String(stepIndex + 1);
-        numberRow.appendChild(number);
-      });
-
-      grid.appendChild(numberRow);
-
-      for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
-        const row = document.createElement("div");
-        row.className = "arp-row";
-
-        const label = document.createElement("span");
-        label.className = "arp-string-label";
-        label.textContent = `${stringNumber}弦`;
-        row.appendChild(label);
-
-        line.arpeggio.forEach((step, stepIndex) => {
-          const cell = document.createElement("button");
-          cell.type = "button";
-          cell.className = "arp-cell";
-          cell.ariaLabel = `${stepIndex + 1}番目 ${stringNumber}弦`;
-
-          const selected = step.includes(stringNumber);
-          cell.classList.toggle("is-on", selected);
-          cell.setAttribute("aria-pressed", String(selected));
-
-          cell.addEventListener("click", () => {
-            const found = step.indexOf(stringNumber);
-            if (found === -1) {
-              step.push(stringNumber);
-            } else {
-              step.splice(found, 1);
-            }
-            const isOn = found === -1;
-            cell.classList.toggle("is-on", isOn);
-            cell.setAttribute("aria-pressed", String(isOn));
-            markDirty();
-          });
-
-          row.appendChild(cell);
-        });
-
-        grid.appendChild(row);
-      }
-
-      scroll.appendChild(grid);
-      panel.append(header, scroll);
-      scroll.scrollLeft = scrollLeft;
+    function place(element, gridColumn, gridRow) {
+      element.style.gridColumn = gridColumn;
+      element.style.gridRow = String(gridRow);
+      grid.appendChild(element);
     }
 
-    render();
+    // 弦の名前
+    for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
+      const label = document.createElement("span");
+      label.className = "arp-string-label";
+      label.textContent = `${stringNumber}弦`;
+      place(label, "1", stringNumber + 1);
+    }
+
+    columns.forEach((column, index) => {
+      const gridColumn = String(index + 2);
+
+      // 1段目：コード図とコードの＋ボタン
+      const head = document.createElement("div");
+      head.className = "arp-head";
+
+      if (column.chord) head.appendChild(createAboveChordDiagram(column.chord));
+
+      const chordButton = document.createElement("button");
+      chordButton.type = "button";
+      chordButton.className = "character-chord-button";
+      chordButton.textContent = column.chord || "+";
+      chordButton.classList.toggle("has-chord", Boolean(column.chord));
+      chordButton.title = column.chord ? `${column.chord}を変更・削除` : "コードを追加";
+      chordButton.addEventListener("click", () => openColumnChordPicker(line, index));
+      head.appendChild(chordButton);
+
+      place(head, gridColumn, 1);
+
+      // 2〜7段目：弦の線と数字
+      for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
+        const cell = document.createElement("div");
+        cell.className = "arp-cell";
+        cell.appendChild(createNoteInput(columns, index, stringNumber));
+        place(cell, gridColumn, stringNumber + 1);
+      }
+
+      // 9段目：列の操作
+      const tools = document.createElement("div");
+      tools.className = "arp-column-tools";
+
+      const addButton = createSmallButton("＋", "この列の右に列を追加", () => {
+        insertColumn(line, index + 1);
+      });
+      addButton.disabled = columns.length >= ARPEGGIO_MAX_COLUMNS;
+
+      const removeButton = createSmallButton("×", "この列を削除", () => {
+        deleteColumn(line, index);
+      });
+      removeButton.disabled = columns.length <= 1;
+
+      tools.append(addButton, removeButton);
+      place(tools, gridColumn, 9);
+    });
+
+    // 8段目：コードごとの歌詞
+    const starts = columns
+      .map((column, index) => (index === 0 || column.chord ? index : -1))
+      .filter(index => index >= 0);
+
+    starts.forEach((start, i) => {
+      const end = i + 1 < starts.length ? starts[i + 1] : columns.length;
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.maxLength = 100;
+      input.className = "arp-lyric";
+      input.placeholder = "歌詞";
+      input.ariaLabel = `${columns[start].chord || "コードなし"}の歌詞`;
+      input.value = columns[start].lyric;
+      input.addEventListener("input", () => {
+        columns[start].lyric = input.value;
+        markDirty();
+      });
+      preventEnterSubmit(input);
+
+      place(input, `${start + 2} / span ${end - start}`, 8);
+    });
+
+    scroll.appendChild(grid);
+    panel.appendChild(scroll);
+
     return panel;
   }
+
+  // ==============================
+  // 行の編集
+  // ==============================
 
   function createSectionSelect(line) {
     const select = document.createElement("select");
@@ -618,6 +829,18 @@ document.addEventListener("DOMContentLoaded", () => {
     return select;
   }
 
+  function changePlayStyle(line, style) {
+    if (style === "アルペジオ") {
+      // 歌詞とコードが変わっていなければ、前に入力した数字をそのまま使う
+      const unchanged = line.arpeggio.length > 0 &&
+        serializeLine(deriveFromColumns(line.arpeggio)) === serializeLine(line);
+      if (!unchanged) line.arpeggio = columnsFromLine(line);
+    } else {
+      Object.assign(line, deriveFromColumns(line.arpeggio));
+    }
+    line.playStyle = style;
+  }
+
   function createPlayStyleSelect(line) {
     const select = document.createElement("select");
     select.className = "line-section-select line-style-select";
@@ -632,10 +855,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     select.value = normalizePlayStyle(line.playStyle);
     select.addEventListener("change", () => {
-      line.playStyle = normalizePlayStyle(select.value);
-      if (line.playStyle === "アルペジオ" && line.arpeggio.length === 0) {
-        line.arpeggio = createEmptyArpeggio();
-      }
+      changePlayStyle(line, normalizePlayStyle(select.value));
       markDirty();
       renderLines();
     });
@@ -643,92 +863,8 @@ document.addEventListener("DOMContentLoaded", () => {
     return select;
   }
 
-  // 1行分の編集UI（ヘッダー＋横スクロール領域）を生成
-  function createLineRowElement(line, index, options = {}) {
-    const { showSectionLabel = true } = options;
-
-    const row = document.createElement("div");
-    row.className = "lyric-line";
-    row.dataset.lineIndex = String(index);
-
-    const header = document.createElement("div");
-    header.className = "line-header";
-
-    const leftMeta = document.createElement("div");
-    leftMeta.className = "line-meta";
-
-    if (showSectionLabel) {
-      leftMeta.appendChild(createSectionSelect(line));
-    }
-
-    // 奏法は行ごとに選べるように、すべての行に表示する
-    leftMeta.appendChild(createPlayStyleSelect(line));
-
-    const actions = document.createElement("div");
-    actions.className = "line-actions";
-
-    const upButton = document.createElement("button");
-    upButton.type = "button";
-    upButton.className = "line-action-button";
-    upButton.textContent = "↑";
-    upButton.title = "上の行と入れ替え";
-    upButton.disabled = index === 0;
-    upButton.addEventListener("click", () => {
-      if (index === 0) return;
-      [lines[index - 1], lines[index]] = [lines[index], lines[index - 1]];
-      markDirty();
-      renderLines();
-    });
-
-    const downButton = document.createElement("button");
-    downButton.type = "button";
-    downButton.className = "line-action-button";
-    downButton.textContent = "↓";
-    downButton.title = "下の行と入れ替え";
-    downButton.disabled = index === lines.length - 1;
-    downButton.addEventListener("click", () => {
-      if (index >= lines.length - 1) return;
-      [lines[index], lines[index + 1]] = [lines[index + 1], lines[index]];
-      markDirty();
-      renderLines();
-    });
-
-    const duplicateButton = document.createElement("button");
-    duplicateButton.type = "button";
-    duplicateButton.className = "line-action-button";
-    duplicateButton.textContent = "複製";
-    duplicateButton.title = "この行を下に複製";
-    duplicateButton.addEventListener("click", () => {
-      const cloned = {
-        section: normalizeSection(line.section),
-        playStyle: normalizePlayStyle(line.playStyle),
-        arpeggio: copyArpeggio(line.arpeggio),
-        text: line.text,
-        chords: line.chords.map(c => ({ ...c }))
-      };
-      lines.splice(index + 1, 0, cloned);
-      markDirty();
-      renderLines();
-    });
-
-    const deleteButton = document.createElement("button");
-    deleteButton.type = "button";
-    deleteButton.className = "delete-line-button";
-    deleteButton.textContent = "この行を削除";
-
-    deleteButton.addEventListener("click", () => {
-      if (lines.length === 1) {
-        lines[0] = createLine();
-      } else {
-        lines.splice(index, 1);
-      }
-      markDirty();
-      renderLines();
-    });
-
-    actions.append(upButton, downButton, duplicateButton, deleteButton);
-    header.append(leftMeta, actions);
-
+  // ストローク用の編集欄（今までと同じ）
+  function createStrokeEditor(line) {
     const scroll = document.createElement("div");
     scroll.className = "line-scroll";
 
@@ -807,12 +943,87 @@ document.addEventListener("DOMContentLoaded", () => {
     editRow.appendChild(textarea);
     content.append(tokenStrip, editRow);
     scroll.appendChild(content);
-    row.append(header, scroll);
 
-    // ここで編集方法が分かれる：アルペジオの行だけマス目を追加
-    if (line.playStyle === "アルペジオ") {
-      row.appendChild(createArpeggioPanel(line));
+    return scroll;
+  }
+
+  // 1行分の編集UI（ヘッダー＋編集欄）を生成
+  function createLineRowElement(line, index, options = {}) {
+    const { showSectionLabel = true } = options;
+
+    const row = document.createElement("div");
+    row.className = "lyric-line";
+    row.dataset.lineIndex = String(index);
+
+    const header = document.createElement("div");
+    header.className = "line-header";
+
+    const leftMeta = document.createElement("div");
+    leftMeta.className = "line-meta";
+
+    if (showSectionLabel) {
+      leftMeta.appendChild(createSectionSelect(line));
     }
+
+    // 奏法は行ごとに選べるように、すべての行に表示する
+    leftMeta.appendChild(createPlayStyleSelect(line));
+
+    const actions = document.createElement("div");
+    actions.className = "line-actions";
+
+    const upButton = createSmallButton("↑", "上の行と入れ替え", () => {
+      if (index === 0) return;
+      [lines[index - 1], lines[index]] = [lines[index], lines[index - 1]];
+      markDirty();
+      renderLines();
+    });
+    upButton.disabled = index === 0;
+
+    const downButton = createSmallButton("↓", "下の行と入れ替え", () => {
+      if (index >= lines.length - 1) return;
+      [lines[index], lines[index + 1]] = [lines[index + 1], lines[index]];
+      markDirty();
+      renderLines();
+    });
+    downButton.disabled = index === lines.length - 1;
+
+    const duplicateButton = createSmallButton("複製", "この行を下に複製", () => {
+      const cloned = {
+        section: normalizeSection(line.section),
+        playStyle: normalizePlayStyle(line.playStyle),
+        arpeggio: copyColumns(line.arpeggio),
+        text: line.text,
+        chords: line.chords.map(c => ({ ...c }))
+      };
+      lines.splice(index + 1, 0, cloned);
+      markDirty();
+      renderLines();
+    });
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "delete-line-button";
+    deleteButton.textContent = "この行を削除";
+
+    deleteButton.addEventListener("click", () => {
+      if (lines.length === 1) {
+        lines[0] = createLine();
+      } else {
+        lines.splice(index, 1);
+      }
+      markDirty();
+      renderLines();
+    });
+
+    actions.append(upButton, downButton, duplicateButton, deleteButton);
+    header.append(leftMeta, actions);
+
+    // ここで編集方法が分かれる
+    const editor = line.playStyle === "アルペジオ"
+      ? createArpeggioEditor(line)
+      : createStrokeEditor(line);
+
+    row.append(header, editor);
 
     return row;
   }
@@ -862,21 +1073,21 @@ document.addEventListener("DOMContentLoaded", () => {
     renderShapeList();
   }
 
-  function openChordPicker(line, position) {
-    activeTarget = { line, position };
+  // ==============================
+  // コード選択画面
+  // ==============================
 
-    const existing = line.chords.find(
-      chord => chord.position === position
-    );
+  function openChordPicker(currentName, onApply, onRemove) {
+    activeTarget = { onApply, onRemove };
 
     customChord.value = "";
 
-    if (existing) {
+    if (currentName) {
       const optionExists = Array.from(chordSelect.options)
-        .some(option => option.value === existing.name);
+        .some(option => option.value === currentName);
 
-      chordSelect.value = optionExists ? existing.name : "";
-      if (!optionExists) customChord.value = existing.name;
+      chordSelect.value = optionExists ? currentName : "";
+      if (!optionExists) customChord.value = currentName;
       removeChordButton.hidden = false;
     } else {
       chordSelect.selectedIndex = 0;
@@ -884,6 +1095,22 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     chordModal.hidden = false;
+  }
+
+  function openStrokeChordPicker(line, position) {
+    const removeAtPosition = () => {
+      line.chords = line.chords.filter(chord => chord.position !== position);
+    };
+
+    openChordPicker(
+      findChordAt(line, position)?.name || "",
+      name => {
+        removeAtPosition();
+        line.chords.push({ position, name });
+        line.chords.sort((a, b) => a.position - b.position);
+      },
+      removeAtPosition
+    );
   }
 
   function closeChordPicker() {
@@ -914,18 +1141,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    const { line, position } = activeTarget;
-
-    line.chords = line.chords.filter(
-      chord => chord.position !== position
-    );
-
-    line.chords.push({
-      position,
-      name: chordName
-    });
-
-    line.chords.sort((a, b) => a.position - b.position);
+    activeTarget.onApply(chordName);
 
     if (!shapes.has(chordName)) {
       const preset = ChordLibrary.lookup(chordName);
@@ -940,11 +1156,7 @@ document.addEventListener("DOMContentLoaded", () => {
   removeChordButton.addEventListener("click", () => {
     if (!activeTarget) return;
 
-    const { line, position } = activeTarget;
-
-    line.chords = line.chords.filter(
-      chord => chord.position !== position
-    );
+    activeTarget.onRemove();
 
     markDirty();
     renderLines();
@@ -1025,8 +1237,8 @@ document.addEventListener("DOMContentLoaded", () => {
     markDirty();
     renderLines();
 
-    const textareas = lineList.querySelectorAll(".line-textarea");
-    textareas[textareas.length - 1]?.focus();
+    const rows = lineList.querySelectorAll(".lyric-line");
+    rows[rows.length - 1]?.querySelector(".line-textarea, .arp-lyric")?.focus();
   });
 
   async function loadSong() {
@@ -1116,12 +1328,18 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    const serializedLines = lines.map(line => ({
-      section: normalizeSection(line.section),
-      play_style: normalizePlayStyle(line.playStyle),
-      arpeggio: line.arpeggio,
-      content: serializeLine(line)
-    }));
+    const serializedLines = lines.map(line => {
+      // アルペジオの行は、列の内容から歌詞とコードを作る
+      if (line.playStyle === "アルペジオ") {
+        Object.assign(line, deriveFromColumns(line.arpeggio));
+      }
+      return {
+        section: normalizeSection(line.section),
+        play_style: normalizePlayStyle(line.playStyle),
+        arpeggio: line.arpeggio,
+        content: serializeLine(line)
+      };
+    });
     const lyrics = serializedLines.map(item => item.content).join("\n");
 
     const chords = Array.from(shapes.values()).map(shape => ({

@@ -710,66 +710,51 @@
   background: #294331;
 }
 
-/* アルペジオのマス目 */
+/* ==============================
+   アルペジオの編集欄
+============================== */
 .arp-panel {
-  margin-top: 8px;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: #17231b;
 }
 
-.arp-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.arp-title {
-  margin-right: auto;
-  color: #8ec5e8;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.arp-scroll {
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
+/* 列の数は editor.js で指定する */
 .arp-grid {
-  display: inline-flex;
-  flex-direction: column;
+  display: grid;
+  width: max-content;
 }
 
-.arp-row {
+/* コード図とコードの＋ボタン */
+.arp-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  padding-bottom: 6px;
+}
+
+/* 弦の名前（横にスクロールしても左に残る） */
+.arp-string-label {
+  position: sticky;
+  left: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
-}
-
-.arp-string-label {
-  flex: 0 0 36px;
+  background: #17231b;
   color: var(--text-sub);
   font-size: 11px;
 }
 
-.arp-number {
-  flex: 0 0 34px;
-  color: var(--text-sub);
-  font-size: 10px;
-  text-align: center;
-}
-
 .arp-cell {
   position: relative;
-  flex: 0 0 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   height: 28px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
+  border-left: 1px solid rgba(156, 174, 159, 0.2);
 }
 
 /* 弦の横線 */
@@ -783,19 +768,50 @@
   background: #6f8274;
 }
 
-.arp-cell:hover {
-  background: #24342a;
+/* 数字の入力欄（空のときは線だけが見える） */
+.editor-card input.arp-note {
+  position: relative;
+  z-index: 1;
+  width: 30px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #ff8a7a;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
 }
 
-/* 選んだマスの丸 */
-.arp-cell.is-on::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #8ec5e8;
-  transform: translate(-50%, -50%);
+.editor-card input.arp-note:hover {
+  border-color: var(--border);
+}
+
+.editor-card input.arp-note.has-value {
+  background: #17231b;
+}
+
+.editor-card input.arp-note:focus {
+  border-color: var(--color-primary);
+  background: #111a14;
+}
+
+/* コードごとの歌詞欄 */
+.editor-card input.arp-lyric {
+  min-width: 0;
+  height: 36px;
+  margin-top: 8px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 15px;
+}
+
+/* 列の追加・削除 */
+.arp-column-tools {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding-top: 6px;
 }

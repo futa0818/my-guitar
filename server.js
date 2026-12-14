@@ -5,7 +5,7 @@ const db = require("./database/database");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: "2mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 // capo / my_capo 列は schema.sql で定義している（新規DBはそちらで作られる）。
@@ -32,8 +32,8 @@ if (!lineColumns.some(column => column.name === "arpeggio")) {
 }
 
 const ALLOWED_SECTIONS = new Set(["イントロ", "アウトロ", "歌詞", "間奏"]);
-const ARPEGGIO_MIN_STEPS = 4;
-const ARPEGGIO_MAX_STEPS = 16;
+const ARPEGGIO_MAX_COLUMNS = 64;
+const CHORD_NAME_REGEX = /^[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*$/;
 
 function parseCapoValue(rawValue, fallbackValue = 0) {
   if (rawValue === undefined || rawValue === null || rawValue === "") {
@@ -56,7 +56,19 @@ function normalizePlayStyle(rawStyle) {
   return rawStyle === "アルペジオ" ? "アルペジオ" : "ストローク";
 }
 
-// アルペジオは「順番ごとに弾く弦番号の配列」。例：[[5],[3],[2,1],[]]
+// アルペジオの1列分。notes は1弦〜6弦の順で、数字（フレット）か null。
+function isValidColumn(column) {
+  return Boolean(column) &&
+    typeof column.chord === "string" &&
+    (column.chord === "" ||
+      (column.chord.length <= 12 && CHORD_NAME_REGEX.test(column.chord))) &&
+    typeof column.lyric === "string" && column.lyric.length <= 100 &&
+    Array.isArray(column.notes) && column.notes.length === 6 &&
+    column.notes.every(note =>
+      note === null || (Number.isInteger(note) && note >= 0 && note <= 24)
+    );
+}
+
 // 保存用の文字列を返す。形式が正しくないときは null。
 function serializeArpeggio(input) {
   if (input === undefined || (Array.isArray(input) && input.length === 0)) {
@@ -65,23 +77,18 @@ function serializeArpeggio(input) {
 
   const valid =
     Array.isArray(input) &&
-    input.length >= ARPEGGIO_MIN_STEPS &&
-    input.length <= ARPEGGIO_MAX_STEPS &&
-    input.every(step =>
-      Array.isArray(step) &&
-      step.length <= 6 &&
-      step.every(s => Number.isInteger(s) && s >= 1 && s <= 6) &&
-      new Set(step).size === step.length
-    );
+    input.length <= ARPEGGIO_MAX_COLUMNS &&
+    input.every(isValidColumn);
 
   return valid ? JSON.stringify(input) : null;
 }
 
+// 以前の形式のデータは読み込まない
 function readArpeggio(text) {
   if (!text) return [];
   try {
     const value = JSON.parse(text);
-    return Array.isArray(value) ? value : [];
+    return Array.isArray(value) && value.every(isValidColumn) ? value : [];
   } catch {
     return [];
   }
@@ -258,7 +265,6 @@ function parseChordShapes(input) {
     return { error: "コード図の形式が正しくありません。" };
   }
 
-  const nameRegex = /^[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*$/;
   const seen = new Set();
   const shapes = [];
 
@@ -269,7 +275,7 @@ function parseChordShapes(input) {
     const fingers = item?.fingers ?? [0, 0, 0, 0, 0, 0];
 
     const valid =
-      name.length > 0 && name.length <= 12 && nameRegex.test(name) &&
+      name.length > 0 && name.length <= 12 && CHORD_NAME_REGEX.test(name) &&
       Number.isInteger(baseFret) && baseFret >= 1 && baseFret <= 20 &&
       Array.isArray(positions) && positions.length === 6 &&
       positions.every(p => Number.isInteger(p) && p >= -1 && p <= 24) &&
