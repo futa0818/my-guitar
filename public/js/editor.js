@@ -107,26 +107,6 @@ document.addEventListener("DOMContentLoaded", () => {
     return shapes.get(slotKey);
   }
 
-  function remapShapeKeys(keyPairs) {
-    const nextMap = new Map();
-    keyPairs.forEach(({ oldKey, newKey, chordName }) => {
-      if (!newKey || !chordName) return;
-      const source = oldKey ? shapes.get(oldKey) : null;
-      if (source && source.chord_name === chordName) {
-        nextMap.set(newKey, {
-          ...source,
-          chord_name: chordName,
-          display_name: chordName,
-          slot_key: newKey
-        });
-      } else {
-        nextMap.set(newKey, buildDefaultShapeForChord(chordName, newKey));
-      }
-    });
-    shapes.clear();
-    nextMap.forEach((value, key) => shapes.set(key, value));
-  }
-
   function collectActiveSlotEntries() {
     const entries = [];
 
@@ -239,13 +219,6 @@ document.addEventListener("DOMContentLoaded", () => {
       text: "",
       chords: []
     };
-  }
-
-  function chordNamesOf(line) {
-    if (line.playStyle === "アルペジオ") {
-      return line.arpeggio.map(column => column.chord).filter(Boolean);
-    }
-    return uniqueChordNames(line.chords);
   }
 
   function syncSaveButtonState() {
@@ -475,18 +448,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // ==============================
   // コード図
   // ==============================
-
-  function uniqueChordNames(chords) {
-    const names = [];
-
-    [...chords]
-      .sort((a, b) => a.position - b.position)
-      .forEach(chord => {
-        if (!names.includes(chord.name)) names.push(chord.name);
-      });
-
-    return names;
-  }
 
   function createDiagramItem(slotKey, chordName, labelText) {
     const shape = shapes.get(slotKey);
@@ -985,10 +946,27 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // 指定インデックス（0 .. columns.length）に新列を挿入する
+  // 途中に挿入するとき、直前（index - 1）の列が持っていた「次の列との間の奏法」は新列へ引き継ぐ
   function insertColumn(line, lineIndex, index) {
-    if (line.arpeggio.length >= ARPEGGIO_MAX_COLUMNS) return;
-    line.arpeggio.splice(index, 0, createColumn());
-    shiftArpeggioShapes(lineIndex, line.arpeggio, newIdx => (newIdx >= index ? newIdx - 1 : newIdx));
+    const columns = line.arpeggio;
+    if (columns.length >= ARPEGGIO_MAX_COLUMNS) return;
+
+    const clampedIndex = Math.max(0, Math.min(index, columns.length));
+    const inserted = createColumn();
+
+    if (clampedIndex > 0 && clampedIndex < columns.length) {
+      const prevCol = columns[clampedIndex - 1];
+      const prevTechs = normalizeTechniquesArray(prevCol.techniques);
+      inserted.techniques[0] = prevTechs[0];
+      prevCol.techniques[0] = null;
+    }
+
+    columns.splice(clampedIndex, 0, inserted);
+    shiftArpeggioShapes(lineIndex, columns, newIdx => {
+      if (newIdx === clampedIndex) return null;
+      return newIdx > clampedIndex ? newIdx - 1 : newIdx;
+    });
     markDirty();
     renderLines();
   }
@@ -1018,6 +996,42 @@ document.addEventListener("DOMContentLoaded", () => {
     renderLines();
   }
 
+  // 縦ライン（列 index の左境界）上の操作ガター
+  // ・1〜3弦（stringNumber <= 3）：「＋」で index 位置に列を追加
+  // ・4〜6弦（stringNumber >= 4）：「−」で右側の列（index 列）を削除
+  function createColumnEdgeGutter(line, lineIndex, columnIndex, stringNumber, colCount, isMaxReached) {
+    const isUpperHalf = stringNumber <= 3;
+    const gutter = document.createElement("div");
+    gutter.className = `arp-edge-gutter ${isUpperHalf ? "arp-edge-gutter--add" : "arp-edge-gutter--remove"}`;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `arp-edge-button ${isUpperHalf ? "arp-edge-button--add" : "arp-edge-button--remove"}`;
+
+    if (isUpperHalf) {
+      button.textContent = "+";
+      button.disabled = isMaxReached;
+      button.ariaLabel = `${columnIndex}列目と${columnIndex + 1}列目の間に列を追加（${stringNumber}弦ライン）`;
+      button.title = `${columnIndex}列目と${columnIndex + 1}列目の間に列を追加`;
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        insertColumn(line, lineIndex, columnIndex);
+      });
+    } else {
+      button.textContent = "−";
+      button.disabled = colCount <= 1;
+      button.ariaLabel = `${columnIndex + 1}列目を削除（${stringNumber}弦ライン）`;
+      button.title = `${columnIndex + 1}列目を削除`;
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        deleteColumn(line, lineIndex, columnIndex);
+      });
+    }
+
+    gutter.appendChild(button);
+    return gutter;
+  }
+
   function openColumnChordPicker(line, lineIndex, index) {
     const columns = line.arpeggio;
     const column = columns[index];
@@ -1045,6 +1059,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const columns = line.arpeggio;
     const instrumental = isInstrumental(line.section);
     const colCount = columns.length;
+    const isMaxReached = colCount >= ARPEGGIO_MAX_COLUMNS;
 
     const panel = document.createElement("div");
     panel.className = "arp-panel";
@@ -1102,10 +1117,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
       place(head, gridColumn, 1);
 
-      // 2〜7段目：弦の線と数字（編集画面では記号は表示しない）
+      // 2〜7段目：弦の線と数字（左境界に上3弦は「＋」、下3弦は「−」ガターを配置）
       for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
         const cell = document.createElement("div");
         cell.className = "arp-cell";
+
+        if (index >= 1) {
+          cell.appendChild(
+            createColumnEdgeGutter(
+              line,
+              lineIndex,
+              index,
+              stringNumber,
+              colCount,
+              isMaxReached
+            )
+          );
+        }
+
         cell.appendChild(createNoteInput(lineIndex, columns, index, stringNumber));
         place(cell, gridColumn, stringNumber + 1);
       }
@@ -1123,7 +1152,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const addColumnButton = createSmallButton("＋", "末尾に列を追加", () => {
       insertColumn(line, lineIndex, columns.length);
     });
-    addColumnButton.disabled = columns.length >= ARPEGGIO_MAX_COLUMNS;
+    addColumnButton.disabled = isMaxReached;
 
     rowControls.append(removeLastColumnButton, addColumnButton);
     place(rowControls, "1", 8);
@@ -1763,7 +1792,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const rows = lineList.querySelectorAll(".lyric-line");
     rows[rows.length - 1]?.querySelector(".line-textarea, .arp-lyric")?.focus();
   });
-function hydrateShapesFromSong(song, loadedLines) {
+
+  function hydrateShapesFromSong(song, loadedLines) {
     shapes.clear();
     const rawChords = Array.isArray(song.chords) ? song.chords : [];
     const bySlotKey = new Map();

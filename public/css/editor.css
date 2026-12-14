@@ -756,7 +756,7 @@
 .arp-string-label {
   position: sticky;
   left: 0;
-  z-index: 2;
+  z-index: 6;
   display: flex;
   align-items: center;
   width: 100%;
@@ -784,12 +784,146 @@
   top: 50%;
   height: 1px;
   background: #6f8274;
+  pointer-events: none;
+}
+
+/* 縦ライン上の「列を間に追加（上3弦：+）／右の列を削除（下3弦：-）」ガター */
+.arp-edge-gutter {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: -9px;
+  width: 18px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+/* 触れた縦ラインを縦方向にすっと光らせるガイド */
+.arp-edge-gutter::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%) scaleY(0.55);
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.arp-edge-gutter--add::before {
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--color-primary) 22%,
+    var(--color-primary) 78%,
+    transparent
+  );
+}
+
+.arp-edge-gutter--remove::before {
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    #ff8a7a 22%,
+    #ff8a7a 78%,
+    transparent
+  );
+}
+
+.arp-edge-button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transform: scaleX(0.65) scaleY(0.82);
+  transition:
+    opacity 0.16s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.18s ease;
+}
+
+.arp-edge-button--add {
+  border: 1px solid rgba(159, 224, 169, 0.55);
+  background: #122117;
+  color: var(--color-primary);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(159, 224, 169, 0.14);
+}
+
+.arp-edge-button--remove {
+  border: 1px solid rgba(255, 138, 122, 0.58);
+  background: #241514;
+  color: #ff8a7a;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 138, 122, 0.14);
+}
+
+/* ガターに触れたとき、またはボタンにフォーカス・ホバーしたときだけ表示 */
+.arp-edge-gutter:hover::before,
+.arp-edge-gutter:focus-within::before {
+  opacity: 0.72;
+  transform: translateX(-50%) scaleY(1);
+}
+
+.arp-edge-gutter:hover .arp-edge-button:not(:disabled),
+.arp-edge-gutter:focus-within .arp-edge-button:not(:disabled) {
+  opacity: 1;
+  transform: scaleX(1) scaleY(1);
+}
+
+.arp-edge-button--add:hover,
+.arp-edge-button--add:focus-visible {
+  width: 16px;
+  height: 22px;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #101b14;
+  box-shadow: 0 0 14px rgba(159, 224, 169, 0.5), 0 4px 12px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+
+.arp-edge-button--remove:hover,
+.arp-edge-button--remove:focus-visible {
+  width: 16px;
+  height: 22px;
+  background: #ff8a7a;
+  border-color: #ff8a7a;
+  color: #1b100f;
+  box-shadow: 0 0 14px rgba(255, 138, 122, 0.48), 0 4px 12px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+
+.arp-edge-button:active {
+  transform: scale(0.92);
+}
+
+.arp-edge-button:disabled {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* 数字の入力欄（空のときは線だけが見える） */
 .editor-card input.arp-note {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   width: 30px;
   height: 22px;
   padding: 0;

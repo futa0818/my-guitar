@@ -241,21 +241,6 @@ document.addEventListener("DOMContentLoaded", () => {
     return row;
   }
 
-  function createPlayStyleLabel(style) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "play-style-row";
-
-    const label = document.createElement("span");
-    label.className = "play-style-label";
-    label.textContent = style;
-    if (style === "アルペジオ") {
-      label.classList.add("is-arpeggio");
-    }
-
-    wrapper.appendChild(label);
-    return wrapper;
-  }
-
   // ==============================
   // アルペジオの表示（上が1弦、下が6弦。左の列から順に弾く）
   // ==============================
@@ -617,17 +602,9 @@ document.addEventListener("DOMContentLoaded", () => {
     sheetEntries.forEach(({ group, sheet }) => {
       const width = sheet.clientWidth || lineList.clientWidth || window.innerWidth - 64;
       const instrumental = INSTRUMENTAL_SECTIONS.has(group.section);
-      let previousStyle = "";
 
       group.entries.forEach(({ rawLine, lineIndex }) => {
         const style = normalizePlayStyle(rawLine.play_style);
-        if (style !== previousStyle && style !== "アルペジオ") {
-          sheet.appendChild(createPlayStyleLabel(style));
-          previousStyle = style;
-        } else if (style === "アルペジオ") {
-          previousStyle = style;
-        }
-
         const columns = Array.isArray(rawLine.arpeggio) ? rawLine.arpeggio : [];
         if (style === "アルペジオ" && columns.length > 0) {
           populateArpeggioLine(sheet, columns, lineIndex, width, instrumental);
