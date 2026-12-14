@@ -34,7 +34,21 @@ if (!lineColumns.some(column => column.name === "arpeggio")) {
 const ALLOWED_SECTIONS = new Set(["イントロ", "アウトロ", "歌詞", "間奏"]);
 const ARPEGGIO_MAX_COLUMNS = 64;
 const CHORD_NAME_REGEX = /^[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*$/;
+const SLOT_KEY_REGEX = /^line:\d+:(?:stroke:pos:\d+|inst:idx:\d+|arp:col:\d+)$/;
+const SLOT_KEY_PREFIX = "slot:";
 const ALLOWED_TECHNIQUES = new Set(["H", "P", "S"]);
+
+function encodeSlotKey(slotKey) {
+  return slotKey ? `${SLOT_KEY_PREFIX}${slotKey}` : null;
+}
+
+function decodeSlotKey(shapeName) {
+  if (typeof shapeName !== "string" || !shapeName.startsWith(SLOT_KEY_PREFIX)) {
+    return "";
+  }
+  const decoded = shapeName.slice(SLOT_KEY_PREFIX.length);
+  return SLOT_KEY_REGEX.test(decoded) ? decoded : "";
+}
 
 function parseCapoValue(rawValue, fallbackValue = 0) {
   if (rawValue === undefined || rawValue === null || rawValue === "") {
@@ -159,7 +173,10 @@ app.get("/api/songs/:id", (req, res) => {
       SELECT * FROM chord_shapes
       WHERE song_id = ?
       ORDER BY id ASC
-    `).all(song.id);
+    `).all(song.id).map(row => ({
+      ...row,
+      slot_key: decodeSlotKey(row.shape_name)
+    }));
 
     const strokes = db.prepare(`
       SELECT * FROM strokes
@@ -284,7 +301,7 @@ app.put("/api/songs/:id", (req, res) => {
 function parseChordShapes(input) {
   if (input === undefined) return { shapes: null };
 
-  if (!Array.isArray(input) || input.length > 200) {
+  if (!Array.isArray(input) || input.length > 500) {
     return { error: "コード図の形式が正しくありません。" };
   }
 
@@ -293,12 +310,15 @@ function parseChordShapes(input) {
 
   for (const item of input) {
     const name = String(item?.chord_name ?? "").trim();
+    const rawSlotKey = typeof item?.slot_key === "string" ? item.slot_key.trim() : "";
+    const slotKey = SLOT_KEY_REGEX.test(rawSlotKey) ? rawSlotKey : "";
     const baseFret = Number(item?.base_fret ?? 1);
     const positions = item?.positions;
     const fingers = item?.fingers ?? [0, 0, 0, 0, 0, 0];
 
     const valid =
       name.length > 0 && name.length <= 12 && CHORD_NAME_REGEX.test(name) &&
+      (rawSlotKey === "" || slotKey !== "") &&
       Number.isInteger(baseFret) && baseFret >= 1 && baseFret <= 20 &&
       Array.isArray(positions) && positions.length === 6 &&
       positions.every(p => Number.isInteger(p) && p >= -1 && p <= 24) &&
@@ -309,10 +329,11 @@ function parseChordShapes(input) {
       return { error: "コード図の内容が正しくありません。" };
     }
 
-    if (seen.has(name)) continue;
-    seen.add(name);
+    const dedupeKey = slotKey || `chord:${name}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
 
-    shapes.push({ name, baseFret, positions, fingers });
+    shapes.push({ name, slotKey, baseFret, positions, fingers });
   }
 
   return { shapes };
@@ -474,13 +495,14 @@ app.put("/api/songs/:id/editor", (req, res) => {
         const insertShape = db.prepare(`
           INSERT INTO chord_shapes
             (song_id, chord_name, shape_name, base_fret, positions, fingers)
-          VALUES (?, ?, NULL, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?)
         `);
 
         parsed.shapes.forEach(shape => {
           insertShape.run(
             id,
             shape.name,
+            encodeSlotKey(shape.slotKey),
             shape.baseFret,
             JSON.stringify(shape.positions),
             JSON.stringify(shape.fingers)

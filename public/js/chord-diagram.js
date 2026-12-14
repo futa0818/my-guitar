@@ -42,12 +42,16 @@
     return array.map(n => (Number.isInteger(n) ? n : fallback));
   }
 
-  // DBの1行（chord_shapes）を画面用の形にする
+  // DBの1行（chord_shapes）または画面用オブジェクトを正規化する
   function normalizeShape(row) {
     const baseFret = Number(row.base_fret);
+    const chordName = String(row.chord_name || "");
+    const displayName = String(row.display_name || row.label || chordName);
 
     return {
-      chord_name: row.chord_name,
+      chord_name: chordName,
+      display_name: displayName,
+      slot_key: typeof row.slot_key === "string" ? row.slot_key : "",
       base_fret: Number.isInteger(baseFret) && baseFret >= 1 ? baseFret : 1,
       positions: parseSix(row.positions, -1),
       fingers: parseSix(row.fingers, 0)
@@ -56,13 +60,14 @@
 
   // コード図を作って返す（反時計回り90度回転：上が1弦・下が6弦、左がナット）
   function render(shape) {
+    const labelText = shape.display_name || shape.chord_name || "";
     const wrapper = document.createElement("div");
     wrapper.className = "chord-diagram";
 
     const svg = svgEl("svg", {
       viewBox: "0 0 105 92",
       role: "img",
-      "aria-label": `${shape.chord_name} のコード図`
+      "aria-label": `${labelText} のコード図`
     });
 
     const gridRight = X0 + FRET_GAP * FRET_COUNT;
@@ -75,7 +80,7 @@
       "text-anchor": "middle",
       class: "cd-title"
     });
-    title.textContent = shape.chord_name;
+    title.textContent = labelText;
     svg.appendChild(title);
 
     // フレット線（縦線：1フレット左端は開始位置が1のときナット）
@@ -104,14 +109,14 @@
 
     // 開始フレット番号（指板の下側・1フレット目の下に表示）
     if (shape.base_fret > 1) {
-      const label = svgEl("text", {
+      const baseLabel = svgEl("text", {
         x: X0 + FRET_GAP / 2,
         y: gridBottom + 12,
         "text-anchor": "middle",
         class: "cd-base"
       });
-      label.textContent = `${shape.base_fret}fr`;
-      svg.appendChild(label);
+      baseLabel.textContent = `${shape.base_fret}fr`;
+      svg.appendChild(baseLabel);
     }
 
     // ×・○・押さえる位置

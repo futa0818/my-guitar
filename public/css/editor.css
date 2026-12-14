@@ -568,7 +568,7 @@
   }
 
   .shape-picker {
-    grid-template-columns: repeat(6, minmax(38px, 1fr));
+    grid-template-columns: 42px repeat(5, minmax(40px, 1fr));
     width: 100%;
   }
 
@@ -593,10 +593,10 @@
   font-size: 12px;
 }
 
-/* 押さえ方の入力用の指板（6列＝6弦〜1弦） */
+/* 押さえ方の入力用の指板（反時計回り90度回転：上→下＝1弦→6弦、左→右＝×/○ → 1〜5フレット） */
 .shape-picker {
   display: grid;
-  grid-template-columns: repeat(6, 46px);
+  grid-template-columns: 46px repeat(5, 52px);
   justify-content: center;
   margin: 22px 0 18px;
 }
@@ -604,6 +604,9 @@
 .shape-marker,
 .shape-cell {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   height: 40px;
   padding: 0;
   border: none;
@@ -613,13 +616,28 @@
   cursor: pointer;
 }
 
+/* 弦の横線（各行の中央に配置） */
+.shape-marker::before,
+.shape-cell::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: #6f8274;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* 左端の ×／○ 列（1フレット目の左端＝ナット位置） */
 .shape-marker {
-  height: 32px;
-  border-bottom: 2px solid #4a5d4f;
+  width: 100%;
+  border-right: 2px solid #4a5d4f;
 }
 
 .shape-picker.is-nut .shape-marker {
-  border-bottom: 5px solid var(--text-main);
+  border-right: 5px solid var(--text-main);
 }
 
 .shape-marker:hover,
@@ -627,19 +645,15 @@
   background: #24342a;
 }
 
+/* フレット線（縦線） */
 .shape-cell {
-  border-bottom: 2px solid #4a5d4f;
+  border-right: 2px solid #4a5d4f;
 }
 
-.shape-cell::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: #6f8274;
-  transform: translateX(-50%);
+.shape-marker > *,
+.shape-cell > * {
+  position: relative;
+  z-index: 1;
 }
 
 .shape-dot {

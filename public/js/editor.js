@@ -49,10 +49,132 @@ document.addEventListener("DOMContentLoaded", () => {
   let isDirty = false;
   let isSaving = false;
 
-  // 登録済みの押さえ方（コード名 → { chord_name, base_fret, positions, fingers }）
+  // スロットごとの押さえ方（slotKey → { chord_name, slot_key, base_fret, positions, fingers }）
   const shapes = new Map();
-  // 編集中の押さえ方
+  // 編集中の押さえ方（{ slotKey, name, base_fret, positions, fingers }）
   let shapeEditing = null;
+
+  function makeStrokeSlotKey(lineIndex, position) {
+    return `line:${lineIndex}:stroke:pos:${position}`;
+  }
+
+  function makeInstrumentalSlotKey(lineIndex, chordIndex) {
+    return `line:${lineIndex}:inst:idx:${chordIndex}`;
+  }
+
+  function makeArpeggioSlotKey(lineIndex, colIndex) {
+    return `line:${lineIndex}:arp:col:${colIndex}`;
+  }
+
+  function buildDefaultShapeForChord(chordName, slotKey = "") {
+    const preset = ChordLibrary.lookup(chordName);
+    const normalized = preset
+      ? ChordDiagram.normalizeShape(preset)
+      : {
+          chord_name: chordName,
+          base_fret: 1,
+          positions: [-1, -1, -1, -1, -1, -1],
+          fingers: [0, 0, 0, 0, 0, 0]
+        };
+
+    return {
+      chord_name: chordName,
+      display_name: chordName,
+      slot_key: slotKey,
+      base_fret: normalized.base_fret,
+      positions: [...normalized.positions],
+      fingers: [...normalized.fingers]
+    };
+  }
+
+  function ensureSlotShape(slotKey, chordName, fallbackShape = null) {
+    if (!slotKey || !chordName) return null;
+    const existing = shapes.get(slotKey);
+    if (existing && existing.chord_name === chordName) {
+      return existing;
+    }
+
+    const base = fallbackShape && fallbackShape.chord_name === chordName
+      ? ChordDiagram.normalizeShape({ ...fallbackShape, chord_name: chordName, slot_key: slotKey })
+      : buildDefaultShapeForChord(chordName, slotKey);
+
+    shapes.set(slotKey, {
+      ...base,
+      chord_name: chordName,
+      display_name: chordName,
+      slot_key: slotKey
+    });
+    return shapes.get(slotKey);
+  }
+
+  function remapShapeKeys(keyPairs) {
+    const nextMap = new Map();
+    keyPairs.forEach(({ oldKey, newKey, chordName }) => {
+      if (!newKey || !chordName) return;
+      const source = oldKey ? shapes.get(oldKey) : null;
+      if (source && source.chord_name === chordName) {
+        nextMap.set(newKey, {
+          ...source,
+          chord_name: chordName,
+          display_name: chordName,
+          slot_key: newKey
+        });
+      } else {
+        nextMap.set(newKey, buildDefaultShapeForChord(chordName, newKey));
+      }
+    });
+    shapes.clear();
+    nextMap.forEach((value, key) => shapes.set(key, value));
+  }
+
+  function collectActiveSlotEntries() {
+    const entries = [];
+
+    lines.forEach((line, lineIndex) => {
+      const style = normalizePlayStyle(line.playStyle);
+      const instrumental = isInstrumental(line.section);
+
+      if (style === "アルペジオ") {
+        line.arpeggio.forEach((column, colIndex) => {
+          if (!column.chord) return;
+          const slotKey = makeArpeggioSlotKey(lineIndex, colIndex);
+          const shape = ensureSlotShape(slotKey, column.chord);
+          entries.push({
+            slotKey,
+            chordName: column.chord,
+            label: `${lineIndex + 1}行目 ${colIndex + 1}列目（${column.chord}）`,
+            shape
+          });
+        });
+      } else if (instrumental) {
+        const sorted = [...line.chords].sort((a, b) => a.position - b.position);
+        sorted.forEach((chord, idx) => {
+          const slotKey = makeInstrumentalSlotKey(lineIndex, idx);
+          const shape = ensureSlotShape(slotKey, chord.name);
+          entries.push({
+            slotKey,
+            chordName: chord.name,
+            label: `${lineIndex + 1}行目 ${idx + 1}番目（${chord.name}）`,
+            shape
+          });
+        });
+      } else {
+        const sorted = [...line.chords].sort((a, b) => a.position - b.position);
+        sorted.forEach(chord => {
+          const slotKey = makeStrokeSlotKey(lineIndex, chord.position);
+          const shape = ensureSlotShape(slotKey, chord.name);
+          entries.push({
+            slotKey,
+            chordName: chord.name,
+            label: `${lineIndex + 1}行目 ${chord.position + 1}文字目（${chord.name}）`,
+            shape
+          });
+        });
+      }
+    });
+
+    return entries;
+  }
 
   function normalizeSection(rawSection) {
     const value = typeof rawSection === "string" ? rawSection.trim() : "";
@@ -366,23 +488,27 @@ document.addEventListener("DOMContentLoaded", () => {
     return names;
   }
 
-  function createDiagramItem(name) {
-    const shape = shapes.get(name);
+  function createDiagramItem(slotKey, chordName, labelText) {
+    const shape = shapes.get(slotKey);
 
     const item = document.createElement("button");
     item.type = "button";
-    item.addEventListener("click", () => openShapeEditor(name));
+    item.addEventListener("click", () => openShapeEditor(slotKey, chordName, labelText));
 
     if (shape && window.ChordDiagram && typeof ChordDiagram.render === "function") {
       item.className = "diagram-item";
-      item.title = `${name}の押さえ方を編集`;
-      item.appendChild(ChordDiagram.render(shape));
+      item.title = `${labelText}の押さえ方を編集`;
+      item.appendChild(ChordDiagram.render({
+        ...shape,
+        chord_name: chordName,
+        display_name: chordName
+      }));
     } else {
       item.className = "diagram-item diagram-missing";
-      item.title = `${name}の押さえ方を登録`;
+      item.title = `${labelText}の押さえ方を登録`;
 
       const label = document.createElement("strong");
-      label.textContent = name;
+      label.textContent = chordName;
 
       const note = document.createElement("span");
       note.textContent = "＋ 登録";
@@ -393,19 +519,23 @@ document.addEventListener("DOMContentLoaded", () => {
     return item;
   }
 
-  function createAboveChordDiagram(name) {
-    const shape = shapes.get(name);
+  function createAboveChordDiagram(slotKey, chordName, labelText = chordName) {
+    const shape = shapes.get(slotKey);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "token-above-diagram";
-    btn.title = `${name}の押さえ方を編集`;
+    btn.title = `${labelText}の押さえ方を編集`;
     btn.addEventListener("click", (event) => {
       event.stopPropagation();
-      openShapeEditor(name);
+      openShapeEditor(slotKey, chordName, labelText);
     });
 
     if (shape && window.ChordDiagram && typeof ChordDiagram.render === "function") {
-      btn.appendChild(ChordDiagram.render(shape));
+      btn.appendChild(ChordDiagram.render({
+        ...shape,
+        chord_name: chordName,
+        display_name: chordName
+      }));
     } else {
       btn.classList.add("is-missing");
       btn.textContent = "＋図";
@@ -418,19 +548,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!shapeList) return;
     shapeList.replaceChildren();
 
-    const names = [];
+    const activeEntries = collectActiveSlotEntries();
 
-    lines.forEach(line => {
-      chordNamesOf(line).forEach(name => {
-        if (!names.includes(name)) names.push(name);
-      });
-    });
-
-    shapes.forEach((_, name) => {
-      if (!names.includes(name)) names.push(name);
-    });
-
-    if (names.length === 0) {
+    if (activeEntries.length === 0) {
       const empty = document.createElement("p");
       empty.className = "shape-empty";
       empty.textContent = "歌詞にコードを追加すると、ここに表示されます。";
@@ -438,23 +558,25 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    names.forEach(name => {
-      shapeList.appendChild(createDiagramItem(name));
+    activeEntries.forEach(entry => {
+      shapeList.appendChild(createDiagramItem(entry.slotKey, entry.chordName, entry.label));
     });
   }
 
-  function openShapeEditor(name) {
-    const existing = shapes.get(name);
-    const source = existing || ChordLibrary.lookup(name);
+  function openShapeEditor(slotKey, chordName, labelText = chordName) {
+    const existing = shapes.get(slotKey);
+    const source = existing || ChordLibrary.lookup(chordName);
 
     shapeEditing = {
-      name,
+      slotKey,
+      name: chordName,
+      labelText,
       base_fret: source ? source.base_fret : 1,
       positions: source ? [...source.positions] : [-1, -1, -1, -1, -1, -1],
       fingers: source ? [...source.fingers] : [0, 0, 0, 0, 0, 0]
     };
 
-    shapeModalTitle.textContent = `${name} の押さえ方`;
+    shapeModalTitle.textContent = `${labelText} の押さえ方`;
     shapeBaseFret.value = shapeEditing.base_fret;
     removeShapeButton.hidden = !existing;
 
@@ -467,21 +589,26 @@ document.addEventListener("DOMContentLoaded", () => {
     shapeEditing = null;
   }
 
+  // 反時計回り90度回転：上→下＝1弦→6弦、左→右＝×/○ → 1〜5フレット
+  // positions / fingers は配列 index 0=6弦 .. 5=1弦
   function renderShapePicker() {
     if (!shapeEditing) return;
 
     const { base_fret, positions, fingers } = shapeEditing;
-    const stringNames = ["6弦", "5弦", "4弦", "3弦", "2弦", "1弦"];
 
     shapePicker.replaceChildren();
     shapePicker.classList.toggle("is-nut", base_fret === 1);
 
-    positions.forEach((position, s) => {
+    for (let row = 0; row < ChordDiagram.STRING_COUNT; row++) {
+      const s = ChordDiagram.STRING_COUNT - 1 - row; // 0=1弦 .. 5=6弦
+      const stringNumber = s + 1;                   // 1弦 .. 6弦
+      const stringLabel = `${stringNumber}弦`;
+
       const marker = document.createElement("button");
       marker.type = "button";
       marker.className = "shape-marker";
-      marker.title = `${stringNames[s]}：クリックで ×／○ を切り替え`;
-      marker.textContent = position === -1 ? "×" : position === 0 ? "○" : "";
+      marker.title = `${stringLabel}：クリックで ×／○ を切り替え`;
+      marker.textContent = positions[s] === -1 ? "×" : positions[s] === 0 ? "○" : "";
 
       marker.addEventListener("click", () => {
         positions[s] = positions[s] === -1 ? 0 : -1;
@@ -490,18 +617,16 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       shapePicker.appendChild(marker);
-    });
 
-    for (let r = 0; r < ChordDiagram.FRET_COUNT; r++) {
-      const fret = base_fret + r;
+      for (let f = 0; f < ChordDiagram.FRET_COUNT; f++) {
+        const fret = base_fret + f;
 
-      positions.forEach((position, s) => {
         const cell = document.createElement("button");
         cell.type = "button";
         cell.className = "shape-cell";
-        cell.title = `${stringNames[s]} ${fret}フレット`;
+        cell.title = `${stringLabel} ${fret}フレット`;
 
-        if (position === fret) {
+        if (positions[s] === fret) {
           const dot = document.createElement("span");
           dot.className = "shape-dot";
           dot.textContent = fingers[s] > 0 ? String(fingers[s]) : "";
@@ -522,12 +647,12 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         shapePicker.appendChild(cell);
-      });
+      }
     }
   }
 
   // 1文字＝1ブロック（上にコード図、その下にコード名/＋、一番下に文字）を縦セットにして並べる
-  function renderTokenStrip(line, tokenStrip) {
+  function renderTokenStrip(line, lineIndex, tokenStrip) {
     tokenStrip.replaceChildren();
 
     const chars = Array.from(line.text);
@@ -546,7 +671,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const chord = findChordAt(line, i);
 
       if (chord) {
-        chordBox.appendChild(createAboveChordDiagram(chord.name));
+        const slotKey = makeStrokeSlotKey(lineIndex, i);
+        ensureSlotShape(slotKey, chord.name);
+        chordBox.appendChild(createAboveChordDiagram(
+          slotKey,
+          chord.name,
+          `${lineIndex + 1}行目 ${i + 1}文字目（${chord.name}）`
+        ));
         button.textContent = chord.name;
         button.classList.add("has-chord");
         button.title = `${chord.name}を変更・削除`;
@@ -558,7 +689,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       button.addEventListener("click", () => {
-        openStrokeChordPicker(line, i);
+        openStrokeChordPicker(line, lineIndex, i);
       });
 
       chordBox.appendChild(button);
@@ -598,23 +729,41 @@ document.addEventListener("DOMContentLoaded", () => {
     line.chords = names.map((name, position) => ({ position, name }));
   }
 
-  function openInstrumentalChordPicker(line, index) {
+  function openInstrumentalChordPicker(line, lineIndex, index) {
     const names = sortedChordNames(line);
+    const slotKey = makeInstrumentalSlotKey(lineIndex, index);
 
     openChordPicker(
       names[index] || "",
       name => {
         names[index] = name;
         setChordSequence(line, names);
+        ensureSlotShape(slotKey, name);
       },
       () => {
+        const afterPairs = [];
+        for (let i = index + 1; i < names.length; i++) {
+          afterPairs.push({
+            oldKey: makeInstrumentalSlotKey(lineIndex, i),
+            newKey: makeInstrumentalSlotKey(lineIndex, i - 1),
+            chordName: names[i]
+          });
+        }
         names.splice(index, 1);
         setChordSequence(line, names);
+        shapes.delete(slotKey);
+        afterPairs.forEach(pair => {
+          const prev = shapes.get(pair.oldKey);
+          shapes.delete(pair.oldKey);
+          if (prev && prev.chord_name === pair.chordName) {
+            shapes.set(pair.newKey, { ...prev, slot_key: pair.newKey });
+          }
+        });
       }
     );
   }
 
-  function createInstrumentalStrokeEditor(line) {
+  function createInstrumentalStrokeEditor(line, lineIndex) {
     const scroll = document.createElement("div");
     scroll.className = "line-scroll";
 
@@ -640,7 +789,13 @@ document.addEventListener("DOMContentLoaded", () => {
       button.className = "character-chord-button";
 
       if (i < names.length) {
-        chordBox.appendChild(createAboveChordDiagram(names[i]));
+        const slotKey = makeInstrumentalSlotKey(lineIndex, i);
+        ensureSlotShape(slotKey, names[i]);
+        chordBox.appendChild(createAboveChordDiagram(
+          slotKey,
+          names[i],
+          `${lineIndex + 1}行目 ${i + 1}番目（${names[i]}）`
+        ));
         button.textContent = names[i];
         button.classList.add("has-chord");
         button.title = `${names[i]}を変更・削除`;
@@ -649,7 +804,7 @@ document.addEventListener("DOMContentLoaded", () => {
         button.title = "コードを追加";
       }
 
-      button.addEventListener("click", () => openInstrumentalChordPicker(line, i));
+      button.addEventListener("click", () => openInstrumentalChordPicker(line, lineIndex, i));
 
       chordBox.appendChild(button);
       unit.appendChild(chordBox);
@@ -684,11 +839,19 @@ document.addEventListener("DOMContentLoaded", () => {
     return "";
   }
 
+  // その列で使うコードのスロットキー
+  function slotKeyForColumn(lineIndex, columns, index) {
+    for (let i = index; i >= 0; i--) {
+      if (columns[i].chord) return makeArpeggioSlotKey(lineIndex, i);
+    }
+    return "";
+  }
+
   // コードの押さえ方から、その弦の最初の数字を決める
-  function defaultFret(chordName, stringNumber) {
+  function defaultFret(slotKey, chordName, stringNumber) {
     if (!chordName) return null;
 
-    let shape = shapes.get(chordName);
+    let shape = slotKey ? shapes.get(slotKey) : null;
     if (!shape) {
       const preset = ChordLibrary.lookup(chordName);
       if (preset) shape = ChordDiagram.normalizeShape(preset);
@@ -714,7 +877,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  function createNoteInput(columns, columnIndex, stringNumber) {
+  function createNoteInput(lineIndex, columns, columnIndex, stringNumber) {
     const column = columns[columnIndex];
     const noteIndex = stringNumber - 1;
 
@@ -740,7 +903,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     input.addEventListener("click", () => {
       if (input.value === "") {
-        const fret = defaultFret(chordForColumn(columns, columnIndex), stringNumber);
+        const chordName = chordForColumn(columns, columnIndex);
+        const slotKey = slotKeyForColumn(lineIndex, columns, columnIndex);
+        const fret = defaultFret(slotKey, chordName, stringNumber);
         if (fret !== null) {
           input.value = String(fret);
           update();
@@ -790,15 +955,46 @@ document.addEventListener("DOMContentLoaded", () => {
     return select;
   }
 
-  function insertColumn(line, index) {
+  function shiftArpeggioShapes(lineIndex, columns, transformIndex) {
+    const snapshots = new Map();
+    columns.forEach((col, oldIdx) => {
+      if (!col.chord) return;
+      const oldKey = makeArpeggioSlotKey(lineIndex, oldIdx);
+      const existing = shapes.get(oldKey);
+      if (existing) {
+        snapshots.set(oldIdx, { ...existing });
+      }
+      shapes.delete(oldKey);
+    });
+
+    columns.forEach((col, newIdx) => {
+      if (!col.chord) return;
+      const newKey = makeArpeggioSlotKey(lineIndex, newIdx);
+      const oldIdx = transformIndex(newIdx);
+      const snap = oldIdx !== null ? snapshots.get(oldIdx) : null;
+      if (snap && snap.chord_name === col.chord) {
+        shapes.set(newKey, {
+          ...snap,
+          chord_name: col.chord,
+          display_name: col.chord,
+          slot_key: newKey
+        });
+      } else {
+        shapes.set(newKey, buildDefaultShapeForChord(col.chord, newKey));
+      }
+    });
+  }
+
+  function insertColumn(line, lineIndex, index) {
     if (line.arpeggio.length >= ARPEGGIO_MAX_COLUMNS) return;
     line.arpeggio.splice(index, 0, createColumn());
+    shiftArpeggioShapes(lineIndex, line.arpeggio, newIdx => (newIdx >= index ? newIdx - 1 : newIdx));
     markDirty();
     renderLines();
   }
 
   // 列を削除する。コードと歌詞は隣に引き継ぐ
-  function deleteColumn(line, index) {
+  function deleteColumn(line, lineIndex, index) {
     const columns = line.arpeggio;
     if (columns.length <= 1) return;
 
@@ -817,21 +1013,25 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     columns.splice(index, 1);
+    shiftArpeggioShapes(lineIndex, columns, newIdx => (newIdx >= index ? newIdx + 1 : newIdx));
     markDirty();
     renderLines();
   }
 
-  function openColumnChordPicker(line, index) {
+  function openColumnChordPicker(line, lineIndex, index) {
     const columns = line.arpeggio;
     const column = columns[index];
+    const slotKey = makeArpeggioSlotKey(lineIndex, index);
 
     openChordPicker(
       column.chord,
       name => {
         column.chord = name;
+        ensureSlotShape(slotKey, name);
       },
       () => {
         column.chord = "";
+        shapes.delete(slotKey);
         // 歌詞は左側の歌詞欄につなげる
         if (index > 0) {
           columns[segmentStartBefore(columns, index)].lyric += column.lyric;
@@ -841,7 +1041,7 @@ document.addEventListener("DOMContentLoaded", () => {
     );
   }
 
-  function createArpeggioEditor(line) {
+  function createArpeggioEditor(line, lineIndex) {
     const columns = line.arpeggio;
     const instrumental = isInstrumental(line.section);
     const colCount = columns.length;
@@ -881,7 +1081,15 @@ document.addEventListener("DOMContentLoaded", () => {
       const head = document.createElement("div");
       head.className = "arp-head";
 
-      if (column.chord) head.appendChild(createAboveChordDiagram(column.chord));
+      if (column.chord) {
+        const slotKey = makeArpeggioSlotKey(lineIndex, index);
+        ensureSlotShape(slotKey, column.chord);
+        head.appendChild(createAboveChordDiagram(
+          slotKey,
+          column.chord,
+          `${lineIndex + 1}行目 ${index + 1}列目（${column.chord}）`
+        ));
+      }
 
       const chordButton = document.createElement("button");
       chordButton.type = "button";
@@ -889,7 +1097,7 @@ document.addEventListener("DOMContentLoaded", () => {
       chordButton.textContent = column.chord || "+";
       chordButton.classList.toggle("has-chord", Boolean(column.chord));
       chordButton.title = column.chord ? `${column.chord}を変更・削除` : "コードを追加";
-      chordButton.addEventListener("click", () => openColumnChordPicker(line, index));
+      chordButton.addEventListener("click", () => openColumnChordPicker(line, lineIndex, index));
       head.appendChild(chordButton);
 
       place(head, gridColumn, 1);
@@ -898,7 +1106,7 @@ document.addEventListener("DOMContentLoaded", () => {
       for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
         const cell = document.createElement("div");
         cell.className = "arp-cell";
-        cell.appendChild(createNoteInput(columns, index, stringNumber));
+        cell.appendChild(createNoteInput(lineIndex, columns, index, stringNumber));
         place(cell, gridColumn, stringNumber + 1);
       }
     });
@@ -908,12 +1116,12 @@ document.addEventListener("DOMContentLoaded", () => {
     rowControls.className = "arp-row-controls";
 
     const removeLastColumnButton = createSmallButton("×", "末尾の列を削除", () => {
-      deleteColumn(line, columns.length - 1);
+      deleteColumn(line, lineIndex, columns.length - 1);
     });
     removeLastColumnButton.disabled = columns.length <= 1;
 
     const addColumnButton = createSmallButton("＋", "末尾に列を追加", () => {
-      insertColumn(line, columns.length);
+      insertColumn(line, lineIndex, columns.length);
     });
     addColumnButton.disabled = columns.length >= ARPEGGIO_MAX_COLUMNS;
 
@@ -995,19 +1203,55 @@ document.addEventListener("DOMContentLoaded", () => {
     return select;
   }
 
-  function changePlayStyle(line, style) {
+  function changePlayStyle(line, lineIndex, style) {
     if (style === "アルペジオ") {
+      const prevStrokeChords = [...line.chords].sort((a, b) => a.position - b.position);
       // 歌詞とコードが変わっていなければ、前に入力した数字をそのまま使う
       const unchanged = line.arpeggio.length > 0 &&
         serializeLine(deriveFromColumns(line.arpeggio)) === serializeLine(line);
       if (!unchanged) line.arpeggio = columnsFromLine(line);
+
+      let strokeIdx = 0;
+      line.arpeggio.forEach((col, colIdx) => {
+        if (!col.chord) return;
+        const oldKey = strokeIdx < prevStrokeChords.length
+          ? makeStrokeSlotKey(lineIndex, prevStrokeChords[strokeIdx].position)
+          : "";
+        strokeIdx++;
+        const newKey = makeArpeggioSlotKey(lineIndex, colIdx);
+        const existing = oldKey ? shapes.get(oldKey) : null;
+        if (existing && existing.chord_name === col.chord) {
+          shapes.set(newKey, { ...existing, slot_key: newKey, display_name: col.chord });
+        } else {
+          ensureSlotShape(newKey, col.chord);
+        }
+      });
     } else {
+      const arpEntries = [];
+      line.arpeggio.forEach((col, colIdx) => {
+        if (col.chord) {
+          arpEntries.push({
+            chord: col.chord,
+            shape: shapes.get(makeArpeggioSlotKey(lineIndex, colIdx))
+          });
+        }
+      });
       Object.assign(line, deriveFromColumns(line.arpeggio));
+      const sortedChords = [...line.chords].sort((a, b) => a.position - b.position);
+      sortedChords.forEach((chord, idx) => {
+        const newKey = makeStrokeSlotKey(lineIndex, chord.position);
+        const matched = arpEntries[idx];
+        if (matched && matched.chord === chord.name && matched.shape) {
+          shapes.set(newKey, { ...matched.shape, slot_key: newKey, display_name: chord.name });
+        } else {
+          ensureSlotShape(newKey, chord.name);
+        }
+      });
     }
     line.playStyle = style;
   }
 
-  function createPlayStyleSelect(line) {
+  function createPlayStyleSelect(line, lineIndex) {
     const select = document.createElement("select");
     select.className = "line-section-select line-style-select";
     select.ariaLabel = "奏法";
@@ -1021,7 +1265,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     select.value = normalizePlayStyle(line.playStyle);
     select.addEventListener("change", () => {
-      changePlayStyle(line, normalizePlayStyle(select.value));
+      changePlayStyle(line, lineIndex, normalizePlayStyle(select.value));
       markDirty();
       renderLines();
     });
@@ -1030,9 +1274,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ストローク用の編集欄
-  function createStrokeEditor(line) {
+  function createStrokeEditor(line, lineIndex) {
     if (isInstrumental(line.section)) {
-      return createInstrumentalStrokeEditor(line);
+      return createInstrumentalStrokeEditor(line, lineIndex);
     }
 
     const scroll = document.createElement("div");
@@ -1082,37 +1326,112 @@ document.addEventListener("DOMContentLoaded", () => {
       const oldSuffixStart = oldChars.length - suffix;
       const shift = newChars.length - oldChars.length;
 
+      const movedPairs = [];
       line.chords = line.chords
         .map(chord => {
+          const oldKey = makeStrokeSlotKey(lineIndex, chord.position);
           if (chord.position < prefix) {
+            movedPairs.push({ oldKey, newKey: oldKey, chordName: chord.name });
             return chord;
           }
 
           if (chord.position >= oldSuffixStart) {
+            const nextPos = chord.position + shift;
+            movedPairs.push({
+              oldKey,
+              newKey: makeStrokeSlotKey(lineIndex, nextPos),
+              chordName: chord.name
+            });
             return {
               ...chord,
-              position: chord.position + shift
+              position: nextPos
             };
           }
 
+          shapes.delete(oldKey);
           return null;
         })
         .filter(Boolean);
 
+      const tempSaved = new Map();
+      movedPairs.forEach(pair => {
+        const s = shapes.get(pair.oldKey);
+        if (s) tempSaved.set(pair.oldKey, { ...s });
+        shapes.delete(pair.oldKey);
+      });
+      movedPairs.forEach(pair => {
+        const s = tempSaved.get(pair.oldKey);
+        if (s && s.chord_name === pair.chordName) {
+          shapes.set(pair.newKey, { ...s, slot_key: pair.newKey });
+        }
+      });
+
       line.text = newText;
 
       markDirty();
-      renderTokenStrip(line, tokenStrip);
+      renderTokenStrip(line, lineIndex, tokenStrip);
       renderShapeList();
     });
 
-    renderTokenStrip(line, tokenStrip);
+    renderTokenStrip(line, lineIndex, tokenStrip);
 
     editRow.appendChild(textarea);
     content.append(tokenStrip, editRow);
     scroll.appendChild(content);
 
     return scroll;
+  }
+
+  function snapshotLineShapes(line, lineIndex) {
+    const style = normalizePlayStyle(line.playStyle);
+    const items = [];
+    if (style === "アルペジオ") {
+      line.arpeggio.forEach((col, colIdx) => {
+        if (!col.chord) return;
+        const key = makeArpeggioSlotKey(lineIndex, colIdx);
+        items.push({ kind: "arp", index: colIdx, chord: col.chord, shape: shapes.get(key) });
+      });
+    } else if (isInstrumental(line.section)) {
+      const sorted = [...line.chords].sort((a, b) => a.position - b.position);
+      sorted.forEach((ch, idx) => {
+        const key = makeInstrumentalSlotKey(lineIndex, idx);
+        items.push({ kind: "inst", index: idx, chord: ch.name, shape: shapes.get(key) });
+      });
+    } else {
+      line.chords.forEach(ch => {
+        const key = makeStrokeSlotKey(lineIndex, ch.position);
+        items.push({ kind: "stroke", position: ch.position, chord: ch.name, shape: shapes.get(key) });
+      });
+    }
+    return items;
+  }
+
+  function applySnapshotShapesToLine(line, newLineIndex, items) {
+    const style = normalizePlayStyle(line.playStyle);
+    items.forEach(item => {
+      if (!item.shape || item.shape.chord_name !== item.chord) return;
+      let newKey = "";
+      if (style === "アルペジオ" && item.kind === "arp") {
+        newKey = makeArpeggioSlotKey(newLineIndex, item.index);
+      } else if (style !== "アルペジオ" && isInstrumental(line.section) && item.kind === "inst") {
+        newKey = makeInstrumentalSlotKey(newLineIndex, item.index);
+      } else if (style !== "アルペジオ" && !isInstrumental(line.section) && item.kind === "stroke") {
+        newKey = makeStrokeSlotKey(newLineIndex, item.position);
+      }
+      if (newKey) {
+        shapes.set(newKey, { ...item.shape, slot_key: newKey, display_name: item.chord });
+      }
+    });
+  }
+
+  function rebuildAllLineShapesAfter(updatedLines, snapshotsByOldIndex) {
+    shapes.clear();
+    updatedLines.forEach((line, newIdx) => {
+      const snap = snapshotsByOldIndex.get(newIdx);
+      if (snap) {
+        applySnapshotShapesToLine(line, newIdx, snap);
+      }
+    });
   }
 
   // 1行分の編集UI（ヘッダー＋編集欄）を生成
@@ -1134,14 +1453,21 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // 奏法は行ごとに選べるように、すべての行に表示する
-    leftMeta.appendChild(createPlayStyleSelect(line));
+    leftMeta.appendChild(createPlayStyleSelect(line, index));
 
     const actions = document.createElement("div");
     actions.className = "line-actions";
 
     const upButton = createSmallButton("↑", "上の行と入れ替え", () => {
       if (index === 0) return;
+      const snapMap = new Map(lines.map((l, i) => [i, snapshotLineShapes(l, i)]));
       [lines[index - 1], lines[index]] = [lines[index], lines[index - 1]];
+      const nextSnapMap = new Map();
+      lines.forEach((l, newIdx) => {
+        const oldIdx = newIdx === index - 1 ? index : newIdx === index ? index - 1 : newIdx;
+        nextSnapMap.set(newIdx, snapMap.get(oldIdx) || []);
+      });
+      rebuildAllLineShapesAfter(lines, nextSnapMap);
       markDirty();
       renderLines();
     });
@@ -1149,13 +1475,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const downButton = createSmallButton("↓", "下の行と入れ替え", () => {
       if (index >= lines.length - 1) return;
+      const snapMap = new Map(lines.map((l, i) => [i, snapshotLineShapes(l, i)]));
       [lines[index], lines[index + 1]] = [lines[index + 1], lines[index]];
+      const nextSnapMap = new Map();
+      lines.forEach((l, newIdx) => {
+        const oldIdx = newIdx === index ? index + 1 : newIdx === index + 1 ? index : newIdx;
+        nextSnapMap.set(newIdx, snapMap.get(oldIdx) || []);
+      });
+      rebuildAllLineShapesAfter(lines, nextSnapMap);
       markDirty();
       renderLines();
     });
     downButton.disabled = index === lines.length - 1;
 
     const duplicateButton = createSmallButton("複製", "この行を下に複製", () => {
+      const snapMap = new Map(lines.map((l, i) => [i, snapshotLineShapes(l, i)]));
+      const sourceSnap = snapMap.get(index) || [];
       const cloned = {
         section: normalizeSection(line.section),
         playStyle: normalizePlayStyle(line.playStyle),
@@ -1164,6 +1499,17 @@ document.addEventListener("DOMContentLoaded", () => {
         chords: line.chords.map(c => ({ ...c }))
       };
       lines.splice(index + 1, 0, cloned);
+      const nextSnapMap = new Map();
+      lines.forEach((l, newIdx) => {
+        if (newIdx <= index) {
+          nextSnapMap.set(newIdx, snapMap.get(newIdx) || []);
+        } else if (newIdx === index + 1) {
+          nextSnapMap.set(newIdx, sourceSnap);
+        } else {
+          nextSnapMap.set(newIdx, snapMap.get(newIdx - 1) || []);
+        }
+      });
+      rebuildAllLineShapesAfter(lines, nextSnapMap);
       markDirty();
       renderLines();
     });
@@ -1176,8 +1522,16 @@ document.addEventListener("DOMContentLoaded", () => {
     deleteButton.addEventListener("click", () => {
       if (lines.length === 1) {
         lines[0] = createLine();
+        shapes.clear();
       } else {
+        const snapMap = new Map(lines.map((l, i) => [i, snapshotLineShapes(l, i)]));
         lines.splice(index, 1);
+        const nextSnapMap = new Map();
+        lines.forEach((l, newIdx) => {
+          const oldIdx = newIdx >= index ? newIdx + 1 : newIdx;
+          nextSnapMap.set(newIdx, snapMap.get(oldIdx) || []);
+        });
+        rebuildAllLineShapesAfter(lines, nextSnapMap);
       }
       markDirty();
       renderLines();
@@ -1188,8 +1542,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // ここで編集方法が分かれる
     const editor = line.playStyle === "アルペジオ"
-      ? createArpeggioEditor(line)
-      : createStrokeEditor(line);
+      ? createArpeggioEditor(line, index)
+      : createStrokeEditor(line, index);
 
     row.append(header, editor);
 
@@ -1265,9 +1619,11 @@ document.addEventListener("DOMContentLoaded", () => {
     chordModal.hidden = false;
   }
 
-  function openStrokeChordPicker(line, position) {
+  function openStrokeChordPicker(line, lineIndex, position) {
+    const slotKey = makeStrokeSlotKey(lineIndex, position);
     const removeAtPosition = () => {
       line.chords = line.chords.filter(chord => chord.position !== position);
+      shapes.delete(slotKey);
     };
 
     openChordPicker(
@@ -1276,6 +1632,7 @@ document.addEventListener("DOMContentLoaded", () => {
         removeAtPosition();
         line.chords.push({ position, name });
         line.chords.sort((a, b) => a.position - b.position);
+        ensureSlotShape(slotKey, name);
       },
       removeAtPosition
     );
@@ -1310,11 +1667,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     activeTarget.onApply(chordName);
-
-    if (!shapes.has(chordName)) {
-      const preset = ChordLibrary.lookup(chordName);
-      if (preset) shapes.set(chordName, ChordDiagram.normalizeShape(preset));
-    }
 
     markDirty();
     renderLines();
@@ -1361,7 +1713,7 @@ document.addEventListener("DOMContentLoaded", () => {
   applyShapeButton.addEventListener("click", () => {
     if (!shapeEditing) return;
 
-    const { name, base_fret, positions, fingers } = shapeEditing;
+    const { slotKey, name, base_fret, positions, fingers } = shapeEditing;
 
     const outOfRange = positions.some(
       position => position > 0 &&
@@ -1378,8 +1730,10 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    shapes.set(name, {
+    shapes.set(slotKey, {
       chord_name: name,
+      display_name: name,
+      slot_key: slotKey,
       base_fret,
       positions: [...positions],
       fingers: positions.map((position, s) => (position > 0 ? fingers[s] : 0))
@@ -1393,7 +1747,8 @@ document.addEventListener("DOMContentLoaded", () => {
   removeShapeButton.addEventListener("click", () => {
     if (!shapeEditing) return;
 
-    shapes.delete(shapeEditing.name);
+    const { slotKey, name } = shapeEditing;
+    shapes.set(slotKey, buildDefaultShapeForChord(name, slotKey));
 
     markDirty();
     closeShapeEditor();
@@ -1408,6 +1763,58 @@ document.addEventListener("DOMContentLoaded", () => {
     const rows = lineList.querySelectorAll(".lyric-line");
     rows[rows.length - 1]?.querySelector(".line-textarea, .arp-lyric")?.focus();
   });
+function hydrateShapesFromSong(song, loadedLines) {
+    shapes.clear();
+    const rawChords = Array.isArray(song.chords) ? song.chords : [];
+    const bySlotKey = new Map();
+
+    rawChords.forEach(row => {
+      const norm = ChordDiagram.normalizeShape(row);
+      if (!norm.chord_name || !norm.slot_key) return;
+      bySlotKey.set(norm.slot_key, norm);
+    });
+
+    loadedLines.forEach((line, lineIndex) => {
+      const style = normalizePlayStyle(line.playStyle);
+      if (style === "アルペジオ") {
+        line.arpeggio.forEach((col, colIdx) => {
+          if (!col.chord) return;
+          const slotKey = makeArpeggioSlotKey(lineIndex, colIdx);
+          const matched = bySlotKey.get(slotKey) || buildDefaultShapeForChord(col.chord, slotKey);
+          shapes.set(slotKey, {
+            ...matched,
+            chord_name: col.chord,
+            display_name: col.chord,
+            slot_key: slotKey
+          });
+        });
+      } else if (isInstrumental(line.section)) {
+        const sorted = [...line.chords].sort((a, b) => a.position - b.position);
+        sorted.forEach((chord, idx) => {
+          const slotKey = makeInstrumentalSlotKey(lineIndex, idx);
+          const matched = bySlotKey.get(slotKey) || buildDefaultShapeForChord(chord.name, slotKey);
+          shapes.set(slotKey, {
+            ...matched,
+            chord_name: chord.name,
+            display_name: chord.name,
+            slot_key: slotKey
+          });
+        });
+      } else {
+        const sorted = [...line.chords].sort((a, b) => a.position - b.position);
+        sorted.forEach(chord => {
+          const slotKey = makeStrokeSlotKey(lineIndex, chord.position);
+          const matched = bySlotKey.get(slotKey) || buildDefaultShapeForChord(chord.name, slotKey);
+          shapes.set(slotKey, {
+            ...matched,
+            chord_name: chord.name,
+            display_name: chord.name,
+            slot_key: slotKey
+          });
+        });
+      }
+    });
+  }
 
   async function loadSong() {
     try {
@@ -1431,12 +1838,6 @@ document.addEventListener("DOMContentLoaded", () => {
         strokeInput.value = firstStroke?.pattern || firstStroke?.stroke || "";
       }
 
-      shapes.clear();
-      (song.chords || []).forEach(row => {
-        const shape = ChordDiagram.normalizeShape(row);
-        shapes.set(shape.chord_name, shape);
-      });
-
       lines = (song.lines || []).map(item =>
         parseLine(
           item.content || "",
@@ -1449,6 +1850,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (lines.length === 0) {
         lines = [createLine()];
       }
+
+      hydrateShapesFromSong(song, lines);
 
       renderLines();
       clearDirty();
@@ -1515,12 +1918,16 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     const lyrics = serializedLines.map(item => item.content).join("\n");
 
-    const chords = Array.from(shapes.values()).map(shape => ({
-      chord_name: shape.chord_name,
-      base_fret: shape.base_fret,
-      positions: shape.positions,
-      fingers: shape.fingers
-    }));
+    const chords = collectActiveSlotEntries().map(entry => {
+      const shape = shapes.get(entry.slotKey) || buildDefaultShapeForChord(entry.chordName, entry.slotKey);
+      return {
+        chord_name: entry.chordName,
+        slot_key: entry.slotKey,
+        base_fret: shape.base_fret,
+        positions: shape.positions,
+        fingers: shape.fingers
+      };
+    });
 
     isSaving = true;
     syncSaveButtonState();

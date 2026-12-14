@@ -27,7 +27,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // 歌詞を表示しないセクション
   const INSTRUMENTAL_SECTIONS = new Set(["イントロ", "間奏", "アウトロ"]);
 
-  const shapes = new Map();
+  const shapesBySlot = new Map();
+  const shapesByChordName = new Map();
   let currentGroups = [];
   let resizeRafId = null;
   let sheetResizeObserver = null;
@@ -86,6 +87,18 @@ document.addEventListener("DOMContentLoaded", () => {
     return normalizeTechnique(column.techniques[0]);
   }
 
+  function makeStrokeSlotKey(lineIndex, position) {
+    return `line:${lineIndex}:stroke:pos:${position}`;
+  }
+
+  function makeInstrumentalSlotKey(lineIndex, chordIndex) {
+    return `line:${lineIndex}:inst:idx:${chordIndex}`;
+  }
+
+  function makeArpeggioSlotKey(lineIndex, colIndex) {
+    return `line:${lineIndex}:arp:col:${colIndex}`;
+  }
+
   // 保存形式の [C] などを、歌詞本文とコードの配置位置に分ける。
   // position は Array.from() 基準なので、日本語や絵文字も文字単位で扱う。
   function parseLine(content) {
@@ -108,8 +121,22 @@ document.addEventListener("DOMContentLoaded", () => {
     return { text, chords };
   }
 
-  function createChordNode(name) {
-    const shape = shapes.get(name);
+  function resolveShape(slotKey, name) {
+    if (slotKey && shapesBySlot.has(slotKey)) {
+      const slotShape = shapesBySlot.get(slotKey);
+      if (!name || slotShape.chord_name === name) {
+        return { ...slotShape, display_name: name || slotShape.chord_name };
+      }
+    }
+    if (name && shapesByChordName.has(name)) {
+      const chordShape = shapesByChordName.get(name);
+      return { ...chordShape, display_name: name };
+    }
+    return null;
+  }
+
+  function createChordNode(name, slotKey = "") {
+    const shape = resolveShape(slotKey, name);
     if (shape && window.ChordDiagram && typeof ChordDiagram.render === "function") {
       return ChordDiagram.render(shape);
     }
@@ -122,7 +149,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // 1文字＝1ブロック（コード図＋その下の文字）の配列を生成する
-  function buildTokenUnits(line) {
+  function buildTokenUnits(line, lineIndex) {
     const units = [];
     const chars = Array.from(line.text);
     const chordsByPosition = new Map();
@@ -142,8 +169,9 @@ document.addEventListener("DOMContentLoaded", () => {
       chordBox.className = "play-token-chord";
 
       const names = chordsByPosition.get(index) || [];
+      const slotKey = makeStrokeSlotKey(lineIndex, index);
       names.forEach(name => {
-        chordBox.appendChild(createChordNode(name));
+        chordBox.appendChild(createChordNode(name, slotKey));
       });
 
       const charBox = document.createElement("div");
@@ -169,8 +197,9 @@ document.addEventListener("DOMContentLoaded", () => {
       const chordBox = document.createElement("div");
       chordBox.className = "play-token-chord";
 
+      const endSlotKey = makeStrokeSlotKey(lineIndex, chars.length);
       endNames.forEach(name => {
-        chordBox.appendChild(createChordNode(name));
+        chordBox.appendChild(createChordNode(name, endSlotKey));
       });
 
       const charBox = document.createElement("div");
@@ -185,15 +214,15 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // 歌詞がない行は、コードだけを順に並べる
-  function buildChordOnlyUnits(line) {
-    return line.chords.map(chord => {
+  function buildChordOnlyUnits(line, lineIndex) {
+    return line.chords.map((chord, idx) => {
       const unit = document.createElement("div");
       unit.className = "play-token-unit";
       unit.style.padding = "0 6px";
 
       const chordBox = document.createElement("div");
       chordBox.className = "play-token-chord";
-      chordBox.appendChild(createChordNode(chord.name));
+      chordBox.appendChild(createChordNode(chord.name, makeInstrumentalSlotKey(lineIndex, idx)));
 
       unit.appendChild(chordBox);
       return unit;
@@ -231,8 +260,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // アルペジオの表示（上が1弦、下が6弦。左の列から順に弾く）
   // ==============================
 
-  // 末尾の何も入っていない列は表示しない
-  function trimColumns(columns) {
+  // 末尾の何も入っていない列は表示しない（元の列番号も保持する）
+  function trimColumnsWithIndex(columns) {
     let end = columns.length;
 
     while (end > 0) {
@@ -244,7 +273,10 @@ document.addEventListener("DOMContentLoaded", () => {
       end--;
     }
 
-    return columns.slice(0, end);
+    return columns.slice(0, end).map((column, originalIndex) => ({
+      column,
+      originalIndex
+    }));
   }
 
   // 歌詞欄の始まり（先頭の列と、コードがある列）
@@ -253,11 +285,11 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // 1段に入る幅で分ける。できるだけコードの区切りで折り返す
-  function splitColumns(columns, maxWidth, widthOf) {
+  function splitColumns(items, maxWidth, widthOf) {
     const segments = [];
 
-    columns.forEach((column, index) => {
-      if (isSegmentStart(column, index)) segments.push([]);
+    items.forEach((item, index) => {
+      if (isSegmentStart(item.column, index)) segments.push([]);
       segments[segments.length - 1].push(index);
     });
 
@@ -273,7 +305,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     segments.forEach(segment => {
       const segmentWidth = segment.reduce(
-        (sum, index) => sum + widthOf(columns[index]), 0
+        (sum, index) => sum + widthOf(items[index].column), 0
       );
 
       if (current.length > 0 && currentWidth + segmentWidth > maxWidth) {
@@ -281,7 +313,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       segment.forEach(index => {
-        const width = widthOf(columns[index]);
+        const width = widthOf(items[index].column);
         if (current.length > 0 && currentWidth + width > maxWidth) {
           flush();
         }
@@ -351,13 +383,13 @@ document.addEventListener("DOMContentLoaded", () => {
     return overlay;
   }
 
-  function createArpeggioBlock(columns, indexes, labelWidth, widthOf, instrumental) {
+  function createArpeggioBlock(items, lineIndex, indexes, labelWidth, widthOf, instrumental) {
     const block = document.createElement("div");
     block.className = "play-arp-block";
 
     const grid = document.createElement("div");
     grid.className = "play-arp-grid";
-    const widths = indexes.map(index => `${widthOf(columns[index])}px`);
+    const widths = indexes.map(index => `${widthOf(items[index].column)}px`);
     grid.style.gridTemplateColumns = `${labelWidth}px ${widths.join(" ")}`;
 
     function place(element, gridColumn, gridRow) {
@@ -373,16 +405,20 @@ document.addEventListener("DOMContentLoaded", () => {
       place(label, "1", stringNumber + 1);
     }
 
-    indexes.forEach((columnIndex, i) => {
-      const column = columns[columnIndex];
-      const nextColumn = i + 1 < indexes.length ? columns[indexes[i + 1]] : null;
+    indexes.forEach((itemIndex, i) => {
+      const { column, originalIndex } = items[itemIndex];
+      const nextItem = i + 1 < indexes.length ? items[indexes[i + 1]] : null;
+      const nextColumn = nextItem ? nextItem.column : null;
       // 次の列が存在する「間」に指定された奏法のみ有効とする
       const tech = nextColumn ? getColumnTechnique(column) : "";
       const gridColumn = String(i + 2);
 
       const head = document.createElement("div");
       head.className = "play-arp-head";
-      if (column.chord) head.appendChild(createChordNode(column.chord));
+      if (column.chord) {
+        const slotKey = makeArpeggioSlotKey(lineIndex, originalIndex);
+        head.appendChild(createChordNode(column.chord, slotKey));
+      }
       place(head, gridColumn, 1);
 
       const firstNote = findFirstNote(column);
@@ -418,11 +454,11 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // コードごとの歌詞
-    indexes.forEach((columnIndex, i) => {
+    indexes.forEach((itemIndex, i) => {
       if (instrumental) return;
 
-      const column = columns[columnIndex];
-      const isStart = isSegmentStart(column, columnIndex);
+      const { column } = items[itemIndex];
+      const isStart = isSegmentStart(column, itemIndex);
 
       // 段の先頭が区切りの途中なら、歌詞は前の段に表示済み
       if (!isStart) return;
@@ -430,7 +466,7 @@ document.addEventListener("DOMContentLoaded", () => {
       let span = 1;
       while (
         i + span < indexes.length &&
-        !isSegmentStart(columns[indexes[i + span]], indexes[i + span])
+        !isSegmentStart(items[indexes[i + span]].column, indexes[i + span])
       ) {
         span++;
       }
@@ -445,14 +481,14 @@ document.addEventListener("DOMContentLoaded", () => {
     return block;
   }
 
-  function populateArpeggioLine(sheet, rawColumns, availableWidth, instrumental) {
+  function populateArpeggioLine(sheet, rawColumns, lineIndex, availableWidth, instrumental) {
     // 歌詞がない行は、残っている歌詞を無視する
-    const columns = trimColumns(
+    const items = trimColumnsWithIndex(
       instrumental
         ? rawColumns.map(column => ({ ...column, lyric: "" }))
         : rawColumns
     );
-    if (columns.length === 0) return;
+    if (items.length === 0) return;
 
     const isNarrow = window.innerWidth <= 650;
     const labelWidth = 28;
@@ -464,19 +500,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const maxWidth = availableWidth - padding - labelWidth;
 
-    splitColumns(columns, maxWidth, widthOf).forEach(indexes => {
+    splitColumns(items, maxWidth, widthOf).forEach(indexes => {
       sheet.appendChild(
-        createArpeggioBlock(columns, indexes, labelWidth, widthOf, instrumental)
+        createArpeggioBlock(items, lineIndex, indexes, labelWidth, widthOf, instrumental)
       );
     });
   }
 
   // コンテナ幅を計測し、はみ出すトークンを次の行へ押し出して複数行に分割する
-  function populateWrappedLine(sheet, rawLine, availableWidth, instrumental) {
+  function populateWrappedLine(sheet, rawLine, lineIndex, availableWidth, instrumental) {
     const parsed = parseLine(rawLine.content || "");
     const units = instrumental
-      ? buildChordOnlyUnits(parsed)
-      : buildTokenUnits(parsed);
+      ? buildChordOnlyUnits(parsed, lineIndex)
+      : buildTokenUnits(parsed, lineIndex);
 
     if (units.length === 0) {
       sheet.appendChild(createRowElement([]));
@@ -526,15 +562,16 @@ document.addEventListener("DOMContentLoaded", () => {
   function groupConsecutiveLines(rawLines) {
     const groups = [];
 
-    rawLines.forEach(rawLine => {
+    rawLines.forEach((rawLine, lineIndex) => {
       const section = normalizeSection(rawLine.section);
+      const entry = { rawLine, lineIndex };
       const lastGroup = groups[groups.length - 1];
       if (lastGroup && lastGroup.section === section) {
-        lastGroup.lines.push(rawLine);
+        lastGroup.entries.push(entry);
       } else {
         groups.push({
           section,
-          lines: [rawLine]
+          entries: [entry]
         });
       }
     });
@@ -545,7 +582,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function createSectionGroup(group) {
     const card = document.createElement("article");
     card.className = "play-lyric-line play-section-group";
-    if (group.lines.length >= 2) {
+    if (group.entries.length >= 2) {
       card.classList.add("is-grouped");
     }
 
@@ -582,7 +619,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const instrumental = INSTRUMENTAL_SECTIONS.has(group.section);
       let previousStyle = "";
 
-      group.lines.forEach(rawLine => {
+      group.entries.forEach(({ rawLine, lineIndex }) => {
         const style = normalizePlayStyle(rawLine.play_style);
         if (style !== previousStyle && style !== "アルペジオ") {
           sheet.appendChild(createPlayStyleLabel(style));
@@ -593,9 +630,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const columns = Array.isArray(rawLine.arpeggio) ? rawLine.arpeggio : [];
         if (style === "アルペジオ" && columns.length > 0) {
-          populateArpeggioLine(sheet, columns, width, instrumental);
+          populateArpeggioLine(sheet, columns, lineIndex, width, instrumental);
         } else {
-          populateWrappedLine(sheet, rawLine, width, instrumental);
+          populateWrappedLine(sheet, rawLine, lineIndex, width, instrumental);
         }
       });
     });
@@ -765,10 +802,17 @@ document.addEventListener("DOMContentLoaded", () => {
     editButton.disabled = false;
     if (autoScrollToggle) autoScrollToggle.disabled = false;
 
-    shapes.clear();
+    shapesBySlot.clear();
+    shapesByChordName.clear();
     (song.chords || []).forEach(row => {
       const shape = ChordDiagram.normalizeShape(row);
-      shapes.set(shape.chord_name, shape);
+      if (!shape.chord_name) return;
+      if (shape.slot_key) {
+        shapesBySlot.set(shape.slot_key, shape);
+      }
+      if (!shapesByChordName.has(shape.chord_name)) {
+        shapesByChordName.set(shape.chord_name, shape);
+      }
     });
 
     const lines = song.lines || [];
