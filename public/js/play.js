@@ -80,6 +80,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return rawTech === "H" || rawTech === "P" || rawTech === "S" ? rawTech : "";
   }
 
+  // 列と次の列の「間」に設定された H/P/S を取得する
   function getColumnTechnique(column) {
     if (!column || !Array.isArray(column.techniques)) return "";
     return normalizeTechnique(column.techniques[0]);
@@ -375,7 +376,8 @@ document.addEventListener("DOMContentLoaded", () => {
     indexes.forEach((columnIndex, i) => {
       const column = columns[columnIndex];
       const nextColumn = i + 1 < indexes.length ? columns[indexes[i + 1]] : null;
-      const tech = getColumnTechnique(column);
+      // 次の列が存在する「間」に指定された奏法のみ有効とする
+      const tech = nextColumn ? getColumnTechnique(column) : "";
       const gridColumn = String(i + 2);
 
       const head = document.createElement("div");

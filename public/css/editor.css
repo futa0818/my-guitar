@@ -802,7 +802,7 @@
   background: #111a14;
 }
 
-/* コードごとの歌詞欄 */
+/* コードごとの歌詞欄（選択項目の下） */
 .editor-card input.arp-lyric {
   min-width: 0;
   height: 36px;
@@ -812,18 +812,49 @@
   font-size: 15px;
 }
 
-/* 列の追加・削除・奏法選択 */
-.arp-column-tools {
+.arp-row-controls {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 2px;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-right: 8px;
   padding-top: 6px;
-  overflow: visible;
+}
+
+.arp-row-controls .line-action-button {
+  padding: 3px 6px;
+}
+
+/* 列と列の「間」に置く H/P/S の横一列グリッド */
+.arp-gap-techniques {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  align-items: center;
+  padding-top: 6px;
+}
+
+.arp-gap-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 24px;
+  box-sizing: border-box;
+}
+
+/* 境界線（各列の右端＝次の列との間）の真下に重ねる */
+.arp-gap-slot .arp-tech-select {
+  position: relative;
+  left: 100%;
+  transform: translateX(-50%);
+  z-index: 4;
 }
 
 .arp-tech-select {
   height: 22px;
+  min-width: 28px;
   padding: 0 2px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -842,8 +873,4 @@
 .arp-tech-select.has-value {
   border-color: #ff8a7a;
   color: #ff8a7a;
-}
-
-.arp-column-tools .line-action-button {
-  padding: 3px 4px;
 }

@@ -83,7 +83,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // notes は1弦〜6弦の順（数字はフレット、null は弾かない）
-  // techniques は各列の奏法（1弦〜6弦の順。先頭は列単位の代表値として扱う）
+  // techniques は列ごとの奏法配列（先頭要素 techniques[0] を「この列と次の列の間」のH/P/Sとして扱う）
   function createColumn(chord = "", lyric = "") {
     return {
       chord,
@@ -758,14 +758,16 @@ document.addEventListener("DOMContentLoaded", () => {
     return input;
   }
 
-  function createTechniqueSelect(column, index) {
+  // 列と列の「間（gapIndex = 0 .. columns.length - 2）」に置く H/P/S セレクト
+  function createGapTechniqueSelect(columns, gapIndex) {
+    const column = columns[gapIndex];
     const techniques = normalizeTechniquesArray(column.techniques);
     column.techniques = techniques;
 
     const select = document.createElement("select");
     select.className = "arp-tech-select";
-    select.ariaLabel = `${index + 1}列目の奏法（H/P/S）`;
-    select.title = "奏法を選択（H: ハンマリング / P: プリング / S: スライド）";
+    select.ariaLabel = `${gapIndex + 1}列目と${gapIndex + 2}列目の間の奏法（H/P/S）`;
+    select.title = `${gapIndex + 1}〜${gapIndex + 2}列目の間：奏法を選択（H: ハンマリング / P: プリング / S: スライド）`;
 
     TECHNIQUE_OPTIONS.forEach(opt => {
       const option = document.createElement("option");
@@ -842,6 +844,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function createArpeggioEditor(line) {
     const columns = line.arpeggio;
     const instrumental = isInstrumental(line.section);
+    const colCount = columns.length;
 
     const panel = document.createElement("div");
     panel.className = "arp-panel";
@@ -855,7 +858,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // コード譜の有無に関係なく、すべての列を狭い幅に統一
     const widths = columns.map(() => ARPEGGIO_NARROW_WIDTH);
     grid.style.gridTemplateColumns =
-      `36px ${widths.map(width => `${width}px`).join(" ")}`;
+      `54px ${widths.map(width => `${width}px`).join(" ")}`;
 
     function place(element, gridColumn, gridRow) {
       element.style.gridColumn = gridColumn;
@@ -863,7 +866,7 @@ document.addEventListener("DOMContentLoaded", () => {
       grid.appendChild(element);
     }
 
-    // 弦の名前
+    // 弦の名前（2〜7行目）
     for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
       const label = document.createElement("span");
       label.className = "arp-string-label";
@@ -898,28 +901,43 @@ document.addEventListener("DOMContentLoaded", () => {
         cell.appendChild(createNoteInput(columns, index, stringNumber));
         place(cell, gridColumn, stringNumber + 1);
       }
-
-      // 9段目：奏法（H/P/S）選択と列の操作
-      const tools = document.createElement("div");
-      tools.className = "arp-column-tools";
-
-      const techSelect = createTechniqueSelect(column, index);
-
-      const addButton = createSmallButton("＋", "この列の右に列を追加", () => {
-        insertColumn(line, index + 1);
-      });
-      addButton.disabled = columns.length >= ARPEGGIO_MAX_COLUMNS;
-
-      const removeButton = createSmallButton("×", "この列を削除", () => {
-        deleteColumn(line, index);
-      });
-      removeButton.disabled = columns.length <= 1;
-
-      tools.append(techSelect, addButton, removeButton);
-      place(tools, gridColumn, 9);
     });
 
-    // 8段目：コードごとの歌詞（イントロ・間奏・アウトロには出さない）
+    // 8段目左（弦ラベルの真下）：常時表示する × / ＋
+    const rowControls = document.createElement("div");
+    rowControls.className = "arp-row-controls";
+
+    const removeLastColumnButton = createSmallButton("×", "末尾の列を削除", () => {
+      deleteColumn(line, columns.length - 1);
+    });
+    removeLastColumnButton.disabled = columns.length <= 1;
+
+    const addColumnButton = createSmallButton("＋", "末尾に列を追加", () => {
+      insertColumn(line, columns.length);
+    });
+    addColumnButton.disabled = columns.length >= ARPEGGIO_MAX_COLUMNS;
+
+    rowControls.append(removeLastColumnButton, addColumnButton);
+    place(rowControls, "1", 8);
+
+    // 8段目右（各列の境界線＝「間」の真下）：常時表示する H/P/S
+    const gapsRow = document.createElement("div");
+    gapsRow.className = "arp-gap-techniques";
+    gapsRow.style.gridTemplateColumns = widths.map(w => `${w}px`).join(" ");
+
+    if (colCount >= 2) {
+      for (let gapIndex = 0; gapIndex < colCount - 1; gapIndex++) {
+        const slot = document.createElement("div");
+        slot.className = "arp-gap-slot";
+        slot.style.gridColumn = String(gapIndex + 1);
+        slot.appendChild(createGapTechniqueSelect(columns, gapIndex));
+        gapsRow.appendChild(slot);
+      }
+    }
+
+    place(gapsRow, `2 / span ${colCount}`, 8);
+
+    // 9段目：コードごとの歌詞（イントロ・間奏・アウトロには出さない）
     const starts = instrumental
       ? []
       : columns
@@ -942,7 +960,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       preventEnterSubmit(input);
 
-      place(input, `${start + 2} / span ${end - start}`, 8);
+      place(input, `${start + 2} / span ${end - start}`, 9);
     });
 
     scroll.appendChild(grid);
@@ -1209,9 +1227,9 @@ document.addEventListener("DOMContentLoaded", () => {
         groupWrapper.classList.add("is-grouped");
       }
 
-      group.entries.forEach(({ line, index }, entryIdx) => {
+      group.entries.forEach(({ line, index }) => {
         const rowEl = createLineRowElement(line, index, {
-          showSectionLabel: entryIdx === 0
+          showSectionLabel: true
         });
         groupWrapper.appendChild(rowEl);
       });
