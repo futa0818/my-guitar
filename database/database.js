@@ -17,6 +17,13 @@ const schema = fs.readFileSync(schemaPath, "utf8");
 
 db.exec(schema);
 
+// 既存のDBに cover_image 列がない場合だけ追加する
+const songColumns = db.prepare("PRAGMA table_info(songs)").all();
+if (!songColumns.some(column => column.name === "cover_image")) {
+  db.exec("ALTER TABLE songs ADD COLUMN cover_image TEXT");
+  console.log("データベースにカバー画像列を追加しました。");
+}
+
 // 削除した曲のデータが残っていたら掃除する
 const CHILD_TABLES = ["song_lines", "chord_shapes", "strokes"];
 const ORPHAN_CONDITION = "song_id NOT IN (SELECT id FROM songs)";

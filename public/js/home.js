@@ -146,7 +146,178 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function createSongCard(song, number) {
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("画像ファイルを読み込めませんでした。"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadCoverImage(songId, songTitle, file, artworkEl) {
+    if (!file) return;
+
+    const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+    if (!allowedTypes.has(file.type)) {
+      showToast("JPEG・PNG・WebP・GIF の画像を選択してください。", "error");
+      return;
+    }
+
+    const maxBytes = 5 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      showToast("画像は5MB以下のファイルを選択してください。", "error");
+      return;
+    }
+
+    artworkEl?.classList.add("is-uploading");
+
+    try {
+      const imageData = await readFileAsDataUrl(file);
+      const response = await fetch(`/api/songs/${songId}/cover`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ image_data: imageData })
+      });
+
+      const contentType = response.headers.get("content-type") || "";
+      const result = contentType.includes("application/json")
+        ? await response.json()
+        : { error: await response.text() };
+
+      if (!response.ok) {
+        throw new Error(result.error || "カバー画像を保存できませんでした。");
+      }
+
+      await loadSongs();
+      showToast(`「${songTitle}」のカバー画像を更新しました`);
+    } catch (error) {
+      console.error("カバー画像保存エラー:", error);
+      showToast(formatFetchError(error, "カバー画像を保存できませんでした。"), "error");
+    } finally {
+      artworkEl?.classList.remove("is-uploading");
+    }
+  }
+
+  async function removeCoverImage(songId, songTitle, artworkEl) {
+    artworkEl?.classList.add("is-uploading");
+
+    try {
+      const response = await fetch(`/api/songs/${songId}/cover`, {
+        method: "DELETE"
+      });
+
+      const contentType = response.headers.get("content-type") || "";
+      const result = contentType.includes("application/json")
+        ? await response.json()
+        : { error: await response.text() };
+
+      if (!response.ok) {
+        throw new Error(result.error || "カバー画像を取り消せませんでした。");
+      }
+
+      await loadSongs();
+      showToast(`「${songTitle}」のカバー画像を取り消しました`);
+    } catch (error) {
+      console.error("カバー画像取り消しエラー:", error);
+      showToast(formatFetchError(error, "カバー画像を取り消せませんでした。"), "error");
+    } finally {
+      artworkEl?.classList.remove("is-uploading");
+    }
+  }
+
+  function createSongArtwork(song) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "song-artwork-wrapper";
+
+    const artwork = document.createElement("div");
+    artwork.className = "song-artwork";
+
+    if (song.cover_image) {
+      wrapper.classList.add("has-cover");
+      artwork.classList.add("has-cover");
+      const img = document.createElement("img");
+      img.className = "song-cover-image";
+      img.src = song.cover_image;
+      img.alt = `${song.title} のカバー画像`;
+      img.loading = "lazy";
+      artwork.appendChild(img);
+    }
+
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = "image/jpeg,image/png,image/webp,image/gif";
+    fileInput.className = "cover-file-input";
+    fileInput.tabIndex = -1;
+    fileInput.setAttribute("aria-hidden", "true");
+
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "cover-edit-overlay";
+    editButton.title = `「${song.title}」のカバー画像を変更`;
+    editButton.setAttribute("aria-label", `${song.title} のカバー画像を変更`);
+
+    const icon = document.createElement("span");
+    icon.className = "cover-edit-icon";
+    icon.textContent = "✎";
+
+    const label = document.createElement("span");
+    label.className = "cover-edit-label";
+    label.textContent = "画像";
+
+    editButton.append(icon, label);
+
+    editButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!isDeleteMode) return;
+      fileInput.click();
+    });
+
+    editButton.addEventListener("keydown", (event) => {
+      event.stopPropagation();
+    });
+
+    fileInput.addEventListener("click", (event) => {
+      event.stopPropagation();
+    });
+
+    fileInput.addEventListener("change", async () => {
+      const selectedFile = fileInput.files?.[0];
+      fileInput.value = "";
+      if (!selectedFile) return;
+      await uploadCoverImage(song.id, song.title, selectedFile, artwork);
+    });
+
+    artwork.append(fileInput, editButton);
+    wrapper.appendChild(artwork);
+
+    if (song.cover_image) {
+      const removeButton = document.createElement("button");
+      removeButton.type = "button";
+      removeButton.className = "cover-remove-btn";
+      removeButton.textContent = "×";
+      removeButton.title = `「${song.title}」のカバー画像を取り消す`;
+      removeButton.setAttribute("aria-label", `${song.title} のカバー画像を取り消す`);
+
+      removeButton.addEventListener("click", async (event) => {
+        event.stopPropagation();
+        if (!isDeleteMode) return;
+        await removeCoverImage(song.id, song.title, artwork);
+      });
+
+      removeButton.addEventListener("keydown", (event) => {
+        event.stopPropagation();
+      });
+
+      wrapper.appendChild(removeButton);
+    }
+
+    return wrapper;
+  }
+
+  function createSongCard(song) {
     const card = document.createElement("article");
     card.className = "song-card";
     card.tabIndex = 0;
@@ -156,14 +327,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const left = document.createElement("div");
     left.className = "song-card-left";
 
-    const artwork = document.createElement("div");
-    artwork.className = "song-artwork";
-
-    const numberLabel = document.createElement("span");
-    numberLabel.className = "song-number";
-    numberLabel.textContent = `No.${String(number).padStart(2, "0")}`;
-
-    artwork.appendChild(numberLabel);
+    const artwork = createSongArtwork(song);
 
     const content = document.createElement("div");
     content.className = "song-card-content";
@@ -273,8 +437,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (emptyState) emptyState.hidden = true;
 
-    sortedSongs.forEach((song, index) => {
-      songGrid.appendChild(createSongCard(song, index + 1));
+    sortedSongs.forEach((song) => {
+      songGrid.appendChild(createSongCard(song));
     });
   }
 

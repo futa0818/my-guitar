@@ -1,12 +1,54 @@
 const express = require("express");
+const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const db = require("./database/database");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json({ limit: "2mb" }));
-app.use(express.static(path.join(__dirname, "public")));
+const PUBLIC_DIR = path.join(__dirname, "public");
+const COVERS_DIR = path.join(PUBLIC_DIR, "uploads", "covers");
+fs.mkdirSync(COVERS_DIR, { recursive: true });
+
+const ALLOWED_IMAGE_MIME_TO_EXT = new Map([
+  ["image/jpeg", ".jpg"],
+  ["image/png", ".png"],
+  ["image/webp", ".webp"],
+  ["image/gif", ".gif"]
+]);
+const MAX_COVER_BYTES = 5 * 1024 * 1024;
+
+// JSONは通常2mbだが、カバー画像アップロード用ルートだけ大容量を許可する
+app.use((req, res, next) => {
+  if (req.path.match(/^\/api\/songs\/\d+\/cover$/) && req.method === "POST") {
+    return express.json({ limit: "8mb" })(req, res, next);
+  }
+  return express.json({ limit: "2mb" })(req, res, next);
+});
+app.use(express.static(PUBLIC_DIR));
+
+function resolveSafeCoverFilePath(coverImagePath) {
+  if (typeof coverImagePath !== "string" || !coverImagePath.startsWith("/uploads/covers/")) {
+    return null;
+  }
+  const relative = coverImagePath.replace(/^\/+/, "");
+  const resolved = path.resolve(__dirname, "public", relative);
+  if (!resolved.startsWith(COVERS_DIR + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
+
+function removeCoverFile(coverImagePath) {
+  const filePath = resolveSafeCoverFilePath(coverImagePath);
+  if (!filePath) return;
+  fs.unlink(filePath, (err) => {
+    if (err && err.code !== "ENOENT") {
+      console.error("カバー画像ファイルの削除に失敗しました:", err);
+    }
+  });
+}
 
 // capo / my_capo 列は schema.sql で定義している（新規DBはそちらで作られる）。
 // 列がない古いDBだけ、ここで追加する。列がある場合は何もしない。
@@ -289,6 +331,96 @@ app.post("/api/songs", (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "曲を登録できませんでした。" });
+  }
+});
+
+// 曲のカバー画像を保存（元ファイルが移動しても残るようプロジェクト内に複製保存）
+app.post("/api/songs/:id/cover", (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "曲IDが不正です。" });
+    }
+
+    const existing = db.prepare("SELECT id, cover_image FROM songs WHERE id = ?").get(id);
+    if (!existing) {
+      return res.status(404).json({ error: "曲が見つかりません。" });
+    }
+
+    const dataUrl = String(req.body?.image_data || "");
+    const match = dataUrl.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) {
+      return res.status(400).json({
+        error: "対応している画像形式（JPEG / PNG / WebP / GIF）を選択してください。"
+      });
+    }
+
+    const mimeType = match[1];
+    const ext = ALLOWED_IMAGE_MIME_TO_EXT.get(mimeType);
+    const buffer = Buffer.from(match[2], "base64");
+
+    if (!ext || buffer.length === 0) {
+      return res.status(400).json({ error: "画像データを読み込めませんでした。" });
+    }
+
+    if (buffer.length > MAX_COVER_BYTES) {
+      return res.status(400).json({ error: "画像は5MB以下のファイルを選択してください。" });
+    }
+
+    const fileName = `song-${id}-${crypto.randomUUID()}${ext}`;
+    const targetFilePath = path.join(COVERS_DIR, fileName);
+    fs.writeFileSync(targetFilePath, buffer);
+
+    const publicCoverPath = `/uploads/covers/${fileName}`;
+
+    db.prepare(`
+      UPDATE songs
+      SET cover_image = ?,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(publicCoverPath, id);
+
+    if (existing.cover_image && existing.cover_image !== publicCoverPath) {
+      removeCoverFile(existing.cover_image);
+    }
+
+    const updatedSong = db.prepare("SELECT * FROM songs WHERE id = ?").get(id);
+    res.json(updatedSong);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "カバー画像を保存できませんでした。" });
+  }
+});
+
+// 曲のカバー画像を取り消す（音符アイコンに戻し、保存済みファイルも削除）
+app.delete("/api/songs/:id/cover", (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "曲IDが不正です。" });
+    }
+
+    const existing = db.prepare("SELECT id, cover_image FROM songs WHERE id = ?").get(id);
+    if (!existing) {
+      return res.status(404).json({ error: "曲が見つかりません。" });
+    }
+
+    db.prepare(`
+      UPDATE songs
+      SET cover_image = NULL,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(id);
+
+    if (existing.cover_image) {
+      removeCoverFile(existing.cover_image);
+    }
+
+    const updatedSong = db.prepare("SELECT * FROM songs WHERE id = ?").get(id);
+    res.json(updatedSong);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "カバー画像を取り消せませんでした。" });
   }
 });
 
@@ -596,7 +728,7 @@ app.put("/api/songs/:id/editor", (req, res) => {
   }
 });
 
-// 曲を削除（歌詞・コード図・ストロークも一緒に消す）
+// 曲を削除（歌詞・コード図・ストローク・カバー画像も一緒に消す）
 app.delete("/api/songs/:id", (req, res) => {
   try {
     const id = Number(req.params.id);
@@ -604,6 +736,8 @@ app.delete("/api/songs/:id", (req, res) => {
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({ error: "曲IDが不正です。" });
     }
+
+    const existingSong = db.prepare("SELECT cover_image FROM songs WHERE id = ?").get(id);
 
     const deleteTransaction = db.transaction(() => {
       db.prepare("DELETE FROM song_lines WHERE song_id = ?").run(id);
@@ -616,6 +750,10 @@ app.delete("/api/songs/:id", (req, res) => {
 
     if (result.changes === 0) {
       return res.status(404).json({ error: "曲が見つかりません。" });
+    }
+
+    if (existingSong?.cover_image) {
+      removeCoverFile(existingSong.cover_image);
     }
 
     res.json({ message: "曲を削除しました。" });
