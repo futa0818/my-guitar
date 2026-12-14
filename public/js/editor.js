@@ -33,10 +33,13 @@ document.addEventListener("DOMContentLoaded", () => {
   const removeShapeButton = document.getElementById("removeShapeButton");
 
   const SECTION_OPTIONS = ["イントロ", "歌詞", "間奏", "アウトロ"];
+  // 歌詞を入力しないセクション
+  const INSTRUMENTAL_SECTIONS = new Set(["イントロ", "間奏", "アウトロ"]);
   const PLAY_STYLE_OPTIONS = ["ストローク", "アルペジオ"];
   const ARPEGGIO_DEFAULT_COLUMNS = 8;
   const ARPEGGIO_COLUMNS_PER_CHORD = 4;
   const ARPEGGIO_MAX_COLUMNS = 64;
+  const ARPEGGIO_NARROW_WIDTH = 44;
   const MAX_FRET = 24;
 
   let lines = [];
@@ -53,6 +56,10 @@ document.addEventListener("DOMContentLoaded", () => {
   function normalizeSection(rawSection) {
     const value = typeof rawSection === "string" ? rawSection.trim() : "";
     return SECTION_OPTIONS.includes(value) ? value : "歌詞";
+  }
+
+  function isInstrumental(section) {
+    return INSTRUMENTAL_SECTIONS.has(normalizeSection(section));
   }
 
   // アルペジオ以外はストローク扱い
@@ -554,6 +561,86 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ==============================
+  // 歌詞がないストロークの編集（コードを左から順に並べる）
+  // ==============================
+
+  function sortedChordNames(line) {
+    return [...line.chords]
+      .sort((a, b) => a.position - b.position)
+      .map(chord => chord.name);
+  }
+
+  // 保存形式を変えないために、コードの間に空白を1つずつ入れる
+  function setChordSequence(line, names) {
+    line.text = " ".repeat(Math.max(0, names.length - 1));
+    line.chords = names.map((name, position) => ({ position, name }));
+  }
+
+  function openInstrumentalChordPicker(line, index) {
+    const names = sortedChordNames(line);
+
+    openChordPicker(
+      names[index] || "",
+      name => {
+        names[index] = name;
+        setChordSequence(line, names);
+      },
+      () => {
+        names.splice(index, 1);
+        setChordSequence(line, names);
+      }
+    );
+  }
+
+  function createInstrumentalStrokeEditor(line) {
+    const scroll = document.createElement("div");
+    scroll.className = "line-scroll";
+
+    const content = document.createElement("div");
+    content.className = "line-content";
+
+    const tokenStrip = document.createElement("div");
+    tokenStrip.className = "line-token-strip";
+
+    const names = sortedChordNames(line);
+
+    // 最後の1つは追加用の＋ボタン
+    for (let i = 0; i <= names.length; i++) {
+      const unit = document.createElement("div");
+      unit.className = "token-unit";
+      unit.style.padding = "0 4px";
+
+      const chordBox = document.createElement("div");
+      chordBox.className = "token-chord-box";
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "character-chord-button";
+
+      if (i < names.length) {
+        chordBox.appendChild(createAboveChordDiagram(names[i]));
+        button.textContent = names[i];
+        button.classList.add("has-chord");
+        button.title = `${names[i]}を変更・削除`;
+      } else {
+        button.textContent = "+";
+        button.title = "コードを追加";
+      }
+
+      button.addEventListener("click", () => openInstrumentalChordPicker(line, i));
+
+      chordBox.appendChild(button);
+      unit.appendChild(chordBox);
+      tokenStrip.appendChild(unit);
+    }
+
+    content.appendChild(tokenStrip);
+    scroll.appendChild(content);
+
+    return scroll;
+  }
+
+  // ==============================
   // アルペジオの編集（上が1弦、下が6弦。左の列から順に弾く）
   // ==============================
 
@@ -702,6 +789,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function createArpeggioEditor(line) {
     const columns = line.arpeggio;
+    const instrumental = isInstrumental(line.section);
 
     const panel = document.createElement("div");
     panel.className = "arp-panel";
@@ -711,7 +799,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const grid = document.createElement("div");
     grid.className = "arp-grid";
-    grid.style.gridTemplateColumns = `36px repeat(${columns.length}, 72px)`;
+
+    // コード譜の有無に関係なく、すべての列を狭い幅に統一
+    const widths = columns.map(() => ARPEGGIO_NARROW_WIDTH);
+    grid.style.gridTemplateColumns =
+      `36px ${widths.map(width => `${width}px`).join(" ")}`;
 
     function place(element, gridColumn, gridRow) {
       element.style.gridColumn = gridColumn;
@@ -769,14 +861,21 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       removeButton.disabled = columns.length <= 1;
 
+      // 狭い列に収まるようにボタンを詰める
+      tools.style.gap = "2px";
+      addButton.style.padding = "3px 4px";
+      removeButton.style.padding = "3px 4px";
+
       tools.append(addButton, removeButton);
       place(tools, gridColumn, 9);
     });
 
-    // 8段目：コードごとの歌詞
-    const starts = columns
-      .map((column, index) => (index === 0 || column.chord ? index : -1))
-      .filter(index => index >= 0);
+    // 8段目：コードごとの歌詞（イントロ・間奏・アウトロには出さない）
+    const starts = instrumental
+      ? []
+      : columns
+          .map((column, index) => (index === 0 || column.chord ? index : -1))
+          .filter(index => index >= 0);
 
     starts.forEach((start, i) => {
       const end = i + 1 < starts.length ? starts[i + 1] : columns.length;
@@ -863,8 +962,12 @@ document.addEventListener("DOMContentLoaded", () => {
     return select;
   }
 
-  // ストローク用の編集欄（今までと同じ）
+  // ストローク用の編集欄
   function createStrokeEditor(line) {
+    if (isInstrumental(line.section)) {
+      return createInstrumentalStrokeEditor(line);
+    }
+
     const scroll = document.createElement("div");
     scroll.className = "line-scroll";
 
@@ -881,9 +984,7 @@ document.addEventListener("DOMContentLoaded", () => {
     textarea.className = "line-textarea";
     textarea.rows = 1;
     textarea.value = line.text;
-    textarea.placeholder = line.section === "歌詞"
-      ? "ここに歌詞を入力してください"
-      : `${line.section}のメモや拍・歌詞があれば入力（空欄でも可）`;
+    textarea.placeholder = "ここに歌詞を入力してください";
 
     textarea.addEventListener("input", () => {
       const oldChars = Array.from(line.text);
