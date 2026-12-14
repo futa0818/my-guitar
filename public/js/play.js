@@ -26,6 +26,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const ALLOWED_SECTIONS = new Set(["イントロ", "アウトロ", "歌詞", "間奏"]);
   // 歌詞を表示しないセクション
   const INSTRUMENTAL_SECTIONS = new Set(["イントロ", "間奏", "アウトロ"]);
+  const STROKE_TOKENS = ["⬆️", "⬇️", "⇧", "⇩", "◻︎", "✖︎", "｜"];
+  const STROKE_TOKEN_SET = new Set(STROKE_TOKENS);
+  const STROKE_TOKEN_REGEX = /(?:⬆️|⬇️|⇧|⇩|◻︎|✖︎|｜|⬆|⬇|◻|✖)/g;
+  const STROKE_ALIAS_MAP = new Map([
+    ["⬆", "⬆️"],
+    ["⬇", "⬇️"],
+    ["◻", "◻︎"],
+    ["✖", "✖︎"]
+  ]);
 
   const shapesBySlot = new Map();
   const shapesByChordName = new Map();
@@ -75,6 +84,25 @@ document.addEventListener("DOMContentLoaded", () => {
   // アルペジオ以外はストローク扱い
   function normalizePlayStyle(rawStyle) {
     return rawStyle === "アルペジオ" ? "アルペジオ" : "ストローク";
+  }
+
+  function canonicalizeStrokeToken(rawToken) {
+    if (typeof rawToken !== "string") return "";
+    const trimmed = rawToken.trim();
+    if (STROKE_TOKEN_SET.has(trimmed)) return trimmed;
+    return STROKE_ALIAS_MAP.get(trimmed) || "";
+  }
+
+  function normalizeStrokeTokens(rawLine) {
+    const raw = rawLine?.stroke_tokens ?? rawLine?.stroke_pattern ?? rawLine?.strokePattern ?? "";
+    if (Array.isArray(raw)) {
+      return raw.map(canonicalizeStrokeToken).filter(Boolean);
+    }
+    if (typeof raw === "string") {
+      const matches = raw.match(STROKE_TOKEN_REGEX) || [];
+      return matches.map(canonicalizeStrokeToken).filter(Boolean);
+    }
+    return [];
   }
 
   function normalizeTechnique(rawTech) {
@@ -229,9 +257,21 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  function createRowElement(units) {
+  function createRowElement(units, strokeTokens = []) {
     const row = document.createElement("div");
     row.className = "play-line-row";
+
+    if (strokeTokens.length > 0) {
+      const strokeStrip = document.createElement("div");
+      strokeStrip.className = "play-stroke-strip";
+      strokeTokens.forEach(token => {
+        const chip = document.createElement("span");
+        chip.className = "play-stroke-token";
+        chip.textContent = token;
+        strokeStrip.appendChild(chip);
+      });
+      row.appendChild(strokeStrip);
+    }
 
     const content = document.createElement("div");
     content.className = "play-line-content";
@@ -495,12 +535,13 @@ document.addEventListener("DOMContentLoaded", () => {
   // コンテナ幅を計測し、はみ出すトークンを次の行へ押し出して複数行に分割する
   function populateWrappedLine(sheet, rawLine, lineIndex, availableWidth, instrumental) {
     const parsed = parseLine(rawLine.content || "");
+    const strokeTokens = instrumental ? normalizeStrokeTokens(rawLine) : [];
     const units = instrumental
       ? buildChordOnlyUnits(parsed, lineIndex)
       : buildTokenUnits(parsed, lineIndex);
 
     if (units.length === 0) {
-      sheet.appendChild(createRowElement([]));
+      sheet.appendChild(createRowElement([], strokeTokens));
       return;
     }
 
@@ -539,8 +580,8 @@ document.addEventListener("DOMContentLoaded", () => {
       chunks.push(currentChunk);
     }
 
-    chunks.forEach(chunk => {
-      sheet.appendChild(createRowElement(chunk));
+    chunks.forEach((chunk, chunkIdx) => {
+      sheet.appendChild(createRowElement(chunk, chunkIdx === 0 ? strokeTokens : []));
     });
   }
 

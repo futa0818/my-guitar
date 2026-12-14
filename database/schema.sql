@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS song_lines (
     section TEXT,
     play_style TEXT NOT NULL DEFAULT 'ストローク',
     arpeggio TEXT NOT NULL DEFAULT '',
+    stroke_pattern TEXT NOT NULL DEFAULT '',
     content TEXT NOT NULL,
     sort_order INTEGER NOT NULL,
     FOREIGN KEY (song_id) REFERENCES songs(id)

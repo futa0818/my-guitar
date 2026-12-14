@@ -20,7 +20,7 @@ if (!columns.some(column => column.name === "my_capo")) {
   console.log("データベースに自分のカポ列を追加しました。");
 }
 
-// 行ごとの奏法とアルペジオの列も、古いDBだけに追加する。
+// 行ごとの奏法・アルペジオ・ストローク記号列も、古いDBだけに追加する。
 const lineColumns = db.prepare("PRAGMA table_info(song_lines)").all();
 if (!lineColumns.some(column => column.name === "play_style")) {
   db.exec("ALTER TABLE song_lines ADD COLUMN play_style TEXT NOT NULL DEFAULT 'ストローク'");
@@ -30,9 +30,24 @@ if (!lineColumns.some(column => column.name === "arpeggio")) {
   db.exec("ALTER TABLE song_lines ADD COLUMN arpeggio TEXT NOT NULL DEFAULT ''");
   console.log("データベースにアルペジオの列を追加しました。");
 }
+if (!lineColumns.some(column => column.name === "stroke_pattern")) {
+  db.exec("ALTER TABLE song_lines ADD COLUMN stroke_pattern TEXT NOT NULL DEFAULT ''");
+  console.log("データベースに行ストロークの列を追加しました。");
+}
 
 const ALLOWED_SECTIONS = new Set(["イントロ", "アウトロ", "歌詞", "間奏"]);
 const ARPEGGIO_MAX_COLUMNS = 64;
+const MAX_CHORD_SHAPES = 2000;
+const STROKE_TOKENS = ["⬆️", "⬇️", "⇧", "⇩", "◻︎", "✖︎", "｜"];
+const STROKE_TOKEN_SET = new Set(STROKE_TOKENS);
+const STROKE_TOKEN_REGEX = /(?:⬆️|⬇️|⇧|⇩|◻︎|✖︎|｜|⬆|⬇|◻|✖)/g;
+const STROKE_ALIAS_MAP = new Map([
+  ["⬆", "⬆️"],
+  ["⬇", "⬇️"],
+  ["◻", "◻︎"],
+  ["✖", "✖︎"]
+]);
+const STROKE_MAX_TOKENS = 128;
 const CHORD_NAME_REGEX = /^[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*$/;
 const SLOT_KEY_REGEX = /^line:\d+:(?:stroke:pos:\d+|inst:idx:\d+|arp:col:\d+)$/;
 const SLOT_KEY_PREFIX = "slot:";
@@ -69,6 +84,38 @@ function normalizeSection(rawSection) {
 // アルペジオ以外（以前の「指定なし」を含む）はストローク扱い
 function normalizePlayStyle(rawStyle) {
   return rawStyle === "アルペジオ" ? "アルペジオ" : "ストローク";
+}
+
+function canonicalizeStrokeToken(rawToken) {
+  if (typeof rawToken !== "string") return "";
+  const trimmed = rawToken.trim();
+  if (STROKE_TOKEN_SET.has(trimmed)) return trimmed;
+  return STROKE_ALIAS_MAP.get(trimmed) || "";
+}
+
+function normalizeStrokeTokens(input) {
+  if (input === undefined || input === null || input === "") {
+    return [];
+  }
+  if (Array.isArray(input)) {
+    return input
+      .map(canonicalizeStrokeToken)
+      .filter(Boolean);
+  }
+  if (typeof input === "string") {
+    const matches = input.match(STROKE_TOKEN_REGEX) || [];
+    return matches
+      .map(canonicalizeStrokeToken)
+      .filter(Boolean);
+  }
+  return null;
+}
+
+function normalizeStrokePattern(input) {
+  const tokens = normalizeStrokeTokens(input);
+  if (tokens === null) return null;
+  if (tokens.length > STROKE_MAX_TOKENS) return null;
+  return tokens.join("");
 }
 
 function isValidTechniques(techniques) {
@@ -162,12 +209,17 @@ app.get("/api/songs/:id", (req, res) => {
       SELECT * FROM song_lines
       WHERE song_id = ?
       ORDER BY sort_order ASC, id ASC
-    `).all(song.id).map(row => ({
-      ...row,
-      section: normalizeSection(row.section),
-      play_style: normalizePlayStyle(row.play_style),
-      arpeggio: readArpeggio(row.arpeggio)
-    }));
+    `).all(song.id).map(row => {
+      const strokeTokens = normalizeStrokeTokens(row.stroke_pattern) || [];
+      return {
+        ...row,
+        section: normalizeSection(row.section),
+        play_style: normalizePlayStyle(row.play_style),
+        stroke_pattern: strokeTokens.join(""),
+        stroke_tokens: strokeTokens,
+        arpeggio: readArpeggio(row.arpeggio)
+      };
+    });
 
     const chords = db.prepare(`
       SELECT * FROM chord_shapes
@@ -301,8 +353,12 @@ app.put("/api/songs/:id", (req, res) => {
 function parseChordShapes(input) {
   if (input === undefined) return { shapes: null };
 
-  if (!Array.isArray(input) || input.length > 500) {
+  if (!Array.isArray(input)) {
     return { error: "コード図の形式が正しくありません。" };
+  }
+
+  if (input.length > MAX_CHORD_SHAPES) {
+    return { error: `コード図は1曲につき${MAX_CHORD_SHAPES}個までです。` };
   }
 
   const seen = new Set();
@@ -375,10 +431,16 @@ function parseEditorLines(body) {
       if (arpeggio === null) {
         return { error: "アルペジオの形式が正しくありません。" };
       }
+      const rawStroke = item.stroke_tokens ?? item.stroke_pattern ?? item.strokePattern;
+      const strokePattern = normalizeStrokePattern(rawStroke);
+      if (strokePattern === null) {
+        return { error: "行ストロークの形式が正しくありません。" };
+      }
       normalized.push({
         section: normalizeSection(item.section),
         playStyle: normalizePlayStyle(item.play_style),
         arpeggio,
+        strokePattern,
         content: item.content
       });
     }
@@ -395,6 +457,7 @@ function parseEditorLines(body) {
       section: "歌詞",
       playStyle: "ストローク",
       arpeggio: "",
+      strokePattern: "",
       content
     }))
   };
@@ -472,8 +535,8 @@ app.put("/api/songs/:id/editor", (req, res) => {
 
       const insertLine = db.prepare(`
         INSERT INTO song_lines
-          (song_id, section, play_style, arpeggio, content, sort_order)
-        VALUES (?, ?, ?, ?, ?, ?)
+          (song_id, section, play_style, arpeggio, stroke_pattern, content, sort_order)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
 
       parsedLines.lines.forEach((line, index) => {
@@ -482,6 +545,7 @@ app.put("/api/songs/:id/editor", (req, res) => {
           line.section,
           line.playStyle,
           line.arpeggio,
+          line.strokePattern,
           line.content,
           index
         );
@@ -532,12 +596,23 @@ app.put("/api/songs/:id/editor", (req, res) => {
   }
 });
 
-// 曲を削除
+// 曲を削除（歌詞・コード図・ストロークも一緒に消す）
 app.delete("/api/songs/:id", (req, res) => {
   try {
-    const result = db.prepare(
-      "DELETE FROM songs WHERE id = ?"
-    ).run(req.params.id);
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "曲IDが不正です。" });
+    }
+
+    const deleteTransaction = db.transaction(() => {
+      db.prepare("DELETE FROM song_lines WHERE song_id = ?").run(id);
+      db.prepare("DELETE FROM chord_shapes WHERE song_id = ?").run(id);
+      db.prepare("DELETE FROM strokes WHERE song_id = ?").run(id);
+      return db.prepare("DELETE FROM songs WHERE id = ?").run(id);
+    });
+
+    const result = deleteTransaction();
 
     if (result.changes === 0) {
       return res.status(404).json({ error: "曲が見つかりません。" });

@@ -265,6 +265,35 @@
   border-top: 1px dashed rgba(156, 174, 159, 0.25);
 }
 
+/* イントロ・間奏・アウトロ（ストローク）のコード譜直上ストローク列 */
+.play-stroke-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 14px 0;
+}
+
+.play-stroke-token {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid rgba(159, 224, 169, 0.32);
+  border-radius: 6px;
+  background: #111a14;
+  color: var(--color-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.play-stroke-strip + .play-line-content {
+  padding-top: 8px;
+}
+
 /* コード図＋文字を縦セットにして横並び */
 .play-line-content {
   display: flex;
@@ -582,6 +611,10 @@
 
   .play-lyric-line {
     padding: 12px 8px 14px;
+  }
+
+  .play-stroke-strip {
+    padding: 10px 8px 0;
   }
 
   .play-line-content {

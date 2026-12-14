@@ -36,6 +36,23 @@ document.addEventListener("DOMContentLoaded", () => {
   // 歌詞を入力しないセクション
   const INSTRUMENTAL_SECTIONS = new Set(["イントロ", "間奏", "アウトロ"]);
   const PLAY_STYLE_OPTIONS = ["ストローク", "アルペジオ"];
+  const STROKE_TOKENS = [
+    { token: "⬆️", label: "アップ" },
+    { token: "⬇️", label: "ダウン" },
+    { token: "⇧", label: "半アップ" },
+    { token: "⇩", label: "半ダウン" },
+    { token: "◻︎", label: "カラピッキング" },
+    { token: "✖︎", label: "ミュート" },
+    { token: "｜", label: "区切り" }
+  ];
+  const STROKE_TOKEN_SET = new Set(STROKE_TOKENS.map(item => item.token));
+  const STROKE_TOKEN_REGEX = /(?:⬆️|⬇️|⇧|⇩|◻︎|✖︎|｜|⬆|⬇|◻|✖)/g;
+  const STROKE_ALIAS_MAP = new Map([
+    ["⬆", "⬆️"],
+    ["⬇", "⬇️"],
+    ["◻", "◻︎"],
+    ["✖", "✖︎"]
+  ]);
   const TECHNIQUE_OPTIONS = ["", "H", "P", "S"];
   const ARPEGGIO_DEFAULT_COLUMNS = 8;
   const ARPEGGIO_COLUMNS_PER_CHORD = 4;
@@ -64,6 +81,28 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function makeArpeggioSlotKey(lineIndex, colIndex) {
     return `line:${lineIndex}:arp:col:${colIndex}`;
+  }
+
+  function canonicalizeStrokeToken(rawToken) {
+    if (typeof rawToken !== "string") return "";
+    const trimmed = rawToken.trim();
+    if (STROKE_TOKEN_SET.has(trimmed)) return trimmed;
+    return STROKE_ALIAS_MAP.get(trimmed) || "";
+  }
+
+  function normalizeStrokeTokens(rawTokens) {
+    if (Array.isArray(rawTokens)) {
+      return rawTokens
+        .map(canonicalizeStrokeToken)
+        .filter(Boolean);
+    }
+    if (typeof rawTokens === "string") {
+      const matches = rawTokens.match(STROKE_TOKEN_REGEX) || [];
+      return matches
+        .map(canonicalizeStrokeToken)
+        .filter(Boolean);
+    }
+    return [];
   }
 
   function buildDefaultShapeForChord(chordName, slotKey = "") {
@@ -216,6 +255,7 @@ document.addEventListener("DOMContentLoaded", () => {
       section: normalizeSection(section),
       playStyle: style,
       arpeggio: style === "アルペジオ" ? createEmptyColumns() : [],
+      strokeTokens: [],
       text: "",
       chords: []
     };
@@ -293,7 +333,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const CHORD_NAME_REGEX = new RegExp(`^${CHORD_NAME_PATTERN}$`);
 
   // コード記法を解析して、歌詞とコード位置に分ける
-  function parseLine(content, section = "歌詞", playStyle = "ストローク", arpeggio = []) {
+  function parseLine(content, section = "歌詞", playStyle = "ストローク", arpeggio = [], rawStroke = "") {
     const regex = new RegExp(`\\[(${CHORD_NAME_PATTERN})\\]`, "g");
 
     const chords = [];
@@ -319,6 +359,7 @@ document.addEventListener("DOMContentLoaded", () => {
       section: normalizeSection(section),
       playStyle: normalizePlayStyle(playStyle),
       arpeggio: copyColumns(arpeggio),
+      strokeTokens: normalizeStrokeTokens(rawStroke),
       text,
       chords
     };
@@ -675,7 +716,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ==============================
-  // 歌詞がないストロークの編集（コードを左から順に並べる）
+  // 歌詞がないストロークの編集（コードのすぐ上にボタン入力でストローク記号を並べる）
   // ==============================
 
   function sortedChordNames(line) {
@@ -725,11 +766,85 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function createInstrumentalStrokeEditor(line, lineIndex) {
+    line.strokeTokens = normalizeStrokeTokens(line.strokeTokens);
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "inst-stroke-editor";
+
+    // ボタンで記号を並べるパレット
+    const palette = document.createElement("div");
+    palette.className = "inst-stroke-palette";
+
+    STROKE_TOKENS.forEach(({ token, label }) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "inst-stroke-btn";
+      btn.textContent = `${token} ${label}`;
+      btn.title = `${label}を追加`;
+      btn.addEventListener("click", () => {
+        line.strokeTokens.push(token);
+        markDirty();
+        renderLines();
+      });
+      palette.appendChild(btn);
+    });
+
+    const backspaceBtn = document.createElement("button");
+    backspaceBtn.type = "button";
+    backspaceBtn.className = "inst-stroke-util-btn";
+    backspaceBtn.textContent = "1つ戻す";
+    backspaceBtn.disabled = line.strokeTokens.length === 0;
+    backspaceBtn.addEventListener("click", () => {
+      if (line.strokeTokens.length === 0) return;
+      line.strokeTokens.pop();
+      markDirty();
+      renderLines();
+    });
+
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "inst-stroke-util-btn";
+    clearBtn.textContent = "クリア";
+    clearBtn.disabled = line.strokeTokens.length === 0;
+    clearBtn.addEventListener("click", () => {
+      if (line.strokeTokens.length === 0) return;
+      line.strokeTokens = [];
+      markDirty();
+      renderLines();
+    });
+
+    palette.append(backspaceBtn, clearBtn);
+
     const scroll = document.createElement("div");
     scroll.className = "line-scroll";
 
     const content = document.createElement("div");
     content.className = "line-content";
+
+    // コード譜のすぐ上に並べるストローク記号列
+    const strokeStrip = document.createElement("div");
+    strokeStrip.className = "inst-stroke-strip";
+
+    if (line.strokeTokens.length === 0) {
+      const placeholder = document.createElement("span");
+      placeholder.className = "inst-stroke-placeholder";
+      placeholder.textContent = "上のボタンでストローク記号を並べてください";
+      strokeStrip.appendChild(placeholder);
+    } else {
+      line.strokeTokens.forEach((token, tokenIdx) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "inst-stroke-token";
+        chip.textContent = token;
+        chip.title = `${tokenIdx + 1}番目の記号を削除`;
+        chip.addEventListener("click", () => {
+          line.strokeTokens.splice(tokenIdx, 1);
+          markDirty();
+          renderLines();
+        });
+        strokeStrip.appendChild(chip);
+      });
+    }
 
     const tokenStrip = document.createElement("div");
     tokenStrip.className = "line-token-strip";
@@ -772,10 +887,11 @@ document.addEventListener("DOMContentLoaded", () => {
       tokenStrip.appendChild(unit);
     }
 
-    content.appendChild(tokenStrip);
+    content.append(strokeStrip, tokenStrip);
     scroll.appendChild(content);
+    wrapper.append(palette, scroll);
 
-    return scroll;
+    return wrapper;
   }
 
   // ==============================
@@ -1524,6 +1640,7 @@ document.addEventListener("DOMContentLoaded", () => {
         section: normalizeSection(line.section),
         playStyle: normalizePlayStyle(line.playStyle),
         arpeggio: copyColumns(line.arpeggio),
+        strokeTokens: normalizeStrokeTokens(line.strokeTokens),
         text: line.text,
         chords: line.chords.map(c => ({ ...c }))
       };
@@ -1873,7 +1990,8 @@ document.addEventListener("DOMContentLoaded", () => {
           item.content || "",
           item.section || "歌詞",
           item.play_style,
-          item.arpeggio
+          item.arpeggio,
+          item.stroke_tokens ?? item.stroke_pattern ?? item.strokePattern ?? ""
         )
       );
 
@@ -1934,6 +2052,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (line.playStyle === "アルペジオ") {
         Object.assign(line, deriveFromColumns(line.arpeggio));
       }
+      const normalizedStroke = normalizeStrokeTokens(line.strokeTokens);
       return {
         section: normalizeSection(line.section),
         play_style: normalizePlayStyle(line.playStyle),
@@ -1943,6 +2062,8 @@ document.addEventListener("DOMContentLoaded", () => {
           notes: [...column.notes],
           techniques: normalizeTechniquesArray(column.techniques)
         })),
+        stroke_pattern: normalizedStroke.join(""),
+        stroke_tokens: normalizedStroke,
         content: serializeLine(line)
       };
     });

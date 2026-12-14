@@ -1,4 +1,3 @@
-
 const Database = require("better-sqlite3");
 const fs = require("fs");
 const path = require("path");
@@ -18,6 +17,33 @@ const schema = fs.readFileSync(schemaPath, "utf8");
 
 db.exec(schema);
 
-console.log("SQLiteデータベース接続成功！");
+// 削除した曲のデータが残っていたら掃除する
+const CHILD_TABLES = ["song_lines", "chord_shapes", "strokes"];
+const ORPHAN_CONDITION = "song_id NOT IN (SELECT id FROM songs)";
+
+const orphanCount = CHILD_TABLES.reduce((total, table) => {
+  const row = db.prepare(
+    `SELECT COUNT(*) AS count FROM ${table} WHERE ${ORPHAN_CONDITION}`
+  ).get();
+  return total + row.count;
+}, 0);
+
+if (orphanCount > 0) {
+  // 消す前にバックアップを作る
+  const backupPath = path.join(__dirname, `my-guitar.backup-${Date.now()}.db`);
+  db.prepare("VACUUM INTO ?").run(backupPath);
+  console.log(`バックアップを作成しました: ${backupPath}`);
+
+  db.transaction(() => {
+    CHILD_TABLES.forEach(table => {
+      db.prepare(`DELETE FROM ${table} WHERE ${ORPHAN_CONDITION}`).run();
+    });
+  })();
+
+  console.log(`削除済みの曲の残りデータを ${orphanCount} 件掃除しました。`);
+}
+
+const songTotal = db.prepare("SELECT COUNT(*) AS count FROM songs").get().count;
+console.log(`SQLiteデータベース接続成功！（登録曲数: ${songTotal}曲）`);
 
 module.exports = db;

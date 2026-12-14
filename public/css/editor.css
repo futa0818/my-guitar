@@ -223,6 +223,101 @@
   box-sizing: border-box;
 }
 
+/* イントロ・間奏・アウトロ（ストローク）のストローク記号ボタン＆並び表示 */
+.inst-stroke-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inst-stroke-palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.inst-stroke-btn {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #17231b;
+  color: var(--text-main);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.inst-stroke-btn:hover {
+  border-color: var(--color-primary);
+  background: #294331;
+}
+
+.inst-stroke-util-btn {
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #111a14;
+  color: var(--text-sub);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.inst-stroke-util-btn:hover:not(:disabled) {
+  border-color: #d98a8a;
+  color: #ffd0d0;
+}
+
+.inst-stroke-util-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.inst-stroke-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 6px;
+  margin-bottom: 8px;
+  border: 1px dashed rgba(156, 174, 159, 0.28);
+  border-radius: 6px;
+  background: #111a14;
+}
+
+.inst-stroke-placeholder {
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 0 4px;
+}
+
+.inst-stroke-token {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border: 1px solid rgba(159, 224, 169, 0.35);
+  border-radius: 5px;
+  background: #17231b;
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.inst-stroke-token:hover {
+  border-color: #ff8a7a;
+  background: #2a1918;
+  color: #ffd0d0;
+}
+
 /* 上にコード図、その下にコード名／＋、一番下に文字を縦セットにして横並び */
 .line-token-strip {
   display: flex;
