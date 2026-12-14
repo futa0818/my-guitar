@@ -76,6 +76,15 @@ document.addEventListener("DOMContentLoaded", () => {
     return rawStyle === "アルペジオ" ? "アルペジオ" : "ストローク";
   }
 
+  function normalizeTechnique(rawTech) {
+    return rawTech === "H" || rawTech === "P" || rawTech === "S" ? rawTech : "";
+  }
+
+  function getColumnTechnique(column) {
+    if (!column || !Array.isArray(column.techniques)) return "";
+    return normalizeTechnique(column.techniques[0]);
+  }
+
   // 保存形式の [C] などを、歌詞本文とコードの配置位置に分ける。
   // position は Array.from() 基準なので、日本語や絵文字も文字単位で扱う。
   function parseLine(content) {
@@ -227,7 +236,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     while (end > 0) {
       const column = columns[end - 1];
-      const empty = !column.chord && !column.lyric &&
+      const tech = getColumnTechnique(column);
+      const empty = !column.chord && !column.lyric && !tech &&
         column.notes.every(note => note === null);
       if (!empty) break;
       end--;
@@ -284,6 +294,62 @@ document.addEventListener("DOMContentLoaded", () => {
     return rows;
   }
 
+  function findFirstNote(column) {
+    if (!column || !Array.isArray(column.notes)) return null;
+    for (let i = 0; i < column.notes.length; i++) {
+      if (column.notes[i] !== null) {
+        return { stringIndex: i, fret: column.notes[i] };
+      }
+    }
+    return null;
+  }
+
+  function createTechniqueArcSvg(tech) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 44 10");
+    svg.setAttribute("class", "play-arp-arc");
+    svg.setAttribute("aria-hidden", "true");
+
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M 4 9 Q 22 0 40 9");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "#ff8a7a");
+    path.setAttribute("stroke-width", "1.8");
+    path.setAttribute("stroke-linecap", "round");
+
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function createSlideOverlay(direction) {
+    const overlay = document.createElement("span");
+    overlay.className = `play-arp-slide is-${direction}`;
+    overlay.setAttribute("aria-hidden", "true");
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 18");
+
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    if (direction === "up") {
+      line.setAttribute("x1", "3");
+      line.setAttribute("y1", "15");
+      line.setAttribute("x2", "21");
+      line.setAttribute("y2", "3");
+    } else {
+      line.setAttribute("x1", "3");
+      line.setAttribute("y1", "3");
+      line.setAttribute("x2", "21");
+      line.setAttribute("y2", "15");
+    }
+    line.setAttribute("stroke", "#ff8a7a");
+    line.setAttribute("stroke-width", "2");
+    line.setAttribute("stroke-linecap", "round");
+
+    svg.appendChild(line);
+    overlay.appendChild(svg);
+    return overlay;
+  }
+
   function createArpeggioBlock(columns, indexes, labelWidth, widthOf, instrumental) {
     const block = document.createElement("div");
     block.className = "play-arp-block";
@@ -308,12 +374,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
     indexes.forEach((columnIndex, i) => {
       const column = columns[columnIndex];
+      const nextColumn = i + 1 < indexes.length ? columns[indexes[i + 1]] : null;
+      const tech = getColumnTechnique(column);
       const gridColumn = String(i + 2);
 
       const head = document.createElement("div");
       head.className = "play-arp-head";
       if (column.chord) head.appendChild(createChordNode(column.chord));
       place(head, gridColumn, 1);
+
+      const firstNote = findFirstNote(column);
+      const nextNote = findFirstNote(nextColumn);
 
       column.notes.forEach((note, noteIndex) => {
         const cell = document.createElement("div");
@@ -324,6 +395,20 @@ document.addEventListener("DOMContentLoaded", () => {
           number.className = "play-arp-number";
           number.textContent = String(note);
           cell.appendChild(number);
+
+          if (tech && firstNote && firstNote.stringIndex === noteIndex) {
+            const techLabel = document.createElement("span");
+            techLabel.className = "play-arp-tech-label";
+            techLabel.textContent = tech;
+            cell.appendChild(techLabel);
+
+            if (tech === "H" || tech === "P") {
+              cell.appendChild(createTechniqueArcSvg(tech));
+            } else if (tech === "S" && nextNote) {
+              const direction = nextNote.fret >= note ? "up" : "down";
+              cell.appendChild(createSlideOverlay(direction));
+            }
+          }
         }
 
         place(cell, gridColumn, noteIndex + 2);
@@ -369,7 +454,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const isNarrow = window.innerWidth <= 650;
     const labelWidth = 28;
-    const shortWidth = isNarrow ? 30 : 36;
+    const shortWidth = isNarrow ? 34 : 40;
     const padding = isNarrow ? 16 : 28;
 
     // コード譜の有無に関係なく、すべての列を狭い幅に統一

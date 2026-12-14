@@ -36,10 +36,11 @@ document.addEventListener("DOMContentLoaded", () => {
   // 歌詞を入力しないセクション
   const INSTRUMENTAL_SECTIONS = new Set(["イントロ", "間奏", "アウトロ"]);
   const PLAY_STYLE_OPTIONS = ["ストローク", "アルペジオ"];
+  const TECHNIQUE_OPTIONS = ["", "H", "P", "S"];
   const ARPEGGIO_DEFAULT_COLUMNS = 8;
   const ARPEGGIO_COLUMNS_PER_CHORD = 4;
   const ARPEGGIO_MAX_COLUMNS = 64;
-  const ARPEGGIO_NARROW_WIDTH = 44;
+  const ARPEGGIO_NARROW_WIDTH = 48;
   const MAX_FRET = 24;
 
   let lines = [];
@@ -67,9 +68,29 @@ document.addEventListener("DOMContentLoaded", () => {
     return rawStyle === "アルペジオ" ? "アルペジオ" : "ストローク";
   }
 
+  function normalizeTechnique(rawTech) {
+    return rawTech === "H" || rawTech === "P" || rawTech === "S" ? rawTech : "";
+  }
+
+  function normalizeTechniquesArray(rawTechniques) {
+    if (!Array.isArray(rawTechniques)) {
+      return [null, null, null, null, null, null];
+    }
+    return Array.from({ length: 6 }, (_, i) => {
+      const tech = normalizeTechnique(rawTechniques[i]);
+      return tech || null;
+    });
+  }
+
   // notes は1弦〜6弦の順（数字はフレット、null は弾かない）
+  // techniques は各列の奏法（1弦〜6弦の順。先頭は列単位の代表値として扱う）
   function createColumn(chord = "", lyric = "") {
-    return { chord, lyric, notes: [null, null, null, null, null, null] };
+    return {
+      chord,
+      lyric,
+      notes: [null, null, null, null, null, null],
+      techniques: [null, null, null, null, null, null]
+    };
   }
 
   function createEmptyColumns() {
@@ -81,7 +102,8 @@ document.addEventListener("DOMContentLoaded", () => {
       ? columns.map(column => ({
           chord: column.chord,
           lyric: column.lyric,
-          notes: [...column.notes]
+          notes: [...column.notes],
+          techniques: normalizeTechniquesArray(column.techniques)
         }))
       : [];
   }
@@ -736,6 +758,36 @@ document.addEventListener("DOMContentLoaded", () => {
     return input;
   }
 
+  function createTechniqueSelect(column, index) {
+    const techniques = normalizeTechniquesArray(column.techniques);
+    column.techniques = techniques;
+
+    const select = document.createElement("select");
+    select.className = "arp-tech-select";
+    select.ariaLabel = `${index + 1}列目の奏法（H/P/S）`;
+    select.title = "奏法を選択（H: ハンマリング / P: プリング / S: スライド）";
+
+    TECHNIQUE_OPTIONS.forEach(opt => {
+      const option = document.createElement("option");
+      option.value = opt;
+      option.textContent = opt || "—";
+      select.appendChild(option);
+    });
+
+    const current = normalizeTechnique(techniques[0]);
+    select.value = current;
+    select.classList.toggle("has-value", Boolean(current));
+
+    select.addEventListener("change", () => {
+      const next = normalizeTechnique(select.value);
+      column.techniques[0] = next || null;
+      select.classList.toggle("has-value", Boolean(next));
+      markDirty();
+    });
+
+    return select;
+  }
+
   function insertColumn(line, index) {
     if (line.arpeggio.length >= ARPEGGIO_MAX_COLUMNS) return;
     line.arpeggio.splice(index, 0, createColumn());
@@ -839,7 +891,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       place(head, gridColumn, 1);
 
-      // 2〜7段目：弦の線と数字
+      // 2〜7段目：弦の線と数字（編集画面では記号は表示しない）
       for (let stringNumber = 1; stringNumber <= 6; stringNumber++) {
         const cell = document.createElement("div");
         cell.className = "arp-cell";
@@ -847,9 +899,11 @@ document.addEventListener("DOMContentLoaded", () => {
         place(cell, gridColumn, stringNumber + 1);
       }
 
-      // 9段目：列の操作
+      // 9段目：奏法（H/P/S）選択と列の操作
       const tools = document.createElement("div");
       tools.className = "arp-column-tools";
+
+      const techSelect = createTechniqueSelect(column, index);
 
       const addButton = createSmallButton("＋", "この列の右に列を追加", () => {
         insertColumn(line, index + 1);
@@ -861,12 +915,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       removeButton.disabled = columns.length <= 1;
 
-      // 狭い列に収まるようにボタンを詰める
-      tools.style.gap = "2px";
-      addButton.style.padding = "3px 4px";
-      removeButton.style.padding = "3px 4px";
-
-      tools.append(addButton, removeButton);
+      tools.append(techSelect, addButton, removeButton);
       place(tools, gridColumn, 9);
     });
 
@@ -1437,7 +1486,12 @@ document.addEventListener("DOMContentLoaded", () => {
       return {
         section: normalizeSection(line.section),
         play_style: normalizePlayStyle(line.playStyle),
-        arpeggio: line.arpeggio,
+        arpeggio: line.arpeggio.map(column => ({
+          chord: column.chord,
+          lyric: column.lyric,
+          notes: [...column.notes],
+          techniques: normalizeTechniquesArray(column.techniques)
+        })),
         content: serializeLine(line)
       };
     });

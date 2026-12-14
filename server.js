@@ -34,6 +34,7 @@ if (!lineColumns.some(column => column.name === "arpeggio")) {
 const ALLOWED_SECTIONS = new Set(["イントロ", "アウトロ", "歌詞", "間奏"]);
 const ARPEGGIO_MAX_COLUMNS = 64;
 const CHORD_NAME_REGEX = /^[A-Ga-g](?:#|b)?[a-zA-Z0-9+#/()-]*$/;
+const ALLOWED_TECHNIQUES = new Set(["H", "P", "S"]);
 
 function parseCapoValue(rawValue, fallbackValue = 0) {
   if (rawValue === undefined || rawValue === null || rawValue === "") {
@@ -56,6 +57,13 @@ function normalizePlayStyle(rawStyle) {
   return rawStyle === "アルペジオ" ? "アルペジオ" : "ストローク";
 }
 
+function isValidTechniques(techniques) {
+  if (techniques === undefined) return true;
+  return Array.isArray(techniques) &&
+    techniques.length === 6 &&
+    techniques.every(tech => tech === null || ALLOWED_TECHNIQUES.has(tech));
+}
+
 // アルペジオの1列分。notes は1弦〜6弦の順で、数字（フレット）か null。
 function isValidColumn(column) {
   return Boolean(column) &&
@@ -66,7 +74,20 @@ function isValidColumn(column) {
     Array.isArray(column.notes) && column.notes.length === 6 &&
     column.notes.every(note =>
       note === null || (Number.isInteger(note) && note >= 0 && note <= 24)
-    );
+    ) &&
+    isValidTechniques(column.techniques);
+}
+
+function normalizeColumn(column) {
+  const rawTech = Array.isArray(column.techniques)
+    ? column.techniques
+    : [null, null, null, null, null, null];
+  return {
+    chord: column.chord,
+    lyric: column.lyric,
+    notes: [...column.notes],
+    techniques: rawTech.map(tech => (ALLOWED_TECHNIQUES.has(tech) ? tech : null))
+  };
 }
 
 // 保存用の文字列を返す。形式が正しくないときは null。
@@ -80,7 +101,7 @@ function serializeArpeggio(input) {
     input.length <= ARPEGGIO_MAX_COLUMNS &&
     input.every(isValidColumn);
 
-  return valid ? JSON.stringify(input) : null;
+  return valid ? JSON.stringify(input.map(normalizeColumn)) : null;
 }
 
 // 以前の形式のデータは読み込まない
@@ -88,7 +109,9 @@ function readArpeggio(text) {
   if (!text) return [];
   try {
     const value = JSON.parse(text);
-    return Array.isArray(value) && value.every(isValidColumn) ? value : [];
+    return Array.isArray(value) && value.every(isValidColumn)
+      ? value.map(normalizeColumn)
+      : [];
   } catch {
     return [];
   }

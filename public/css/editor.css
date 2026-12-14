@@ -812,11 +812,38 @@
   font-size: 15px;
 }
 
-/* 列の追加・削除 */
+/* 列の追加・削除・奏法選択 */
 .arp-column-tools {
   display: flex;
+  align-items: center;
   justify-content: flex-start;
   gap: 2px;
   padding-top: 6px;
   overflow: visible;
+}
+
+.arp-tech-select {
+  height: 22px;
+  padding: 0 2px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #111a14;
+  color: var(--text-sub);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+}
+
+.arp-tech-select:focus {
+  border-color: var(--color-primary);
+}
+
+.arp-tech-select.has-value {
+  border-color: #ff8a7a;
+  color: #ff8a7a;
+}
+
+.arp-column-tools .line-action-button {
+  padding: 3px 4px;
 }
