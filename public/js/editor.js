@@ -18,8 +18,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const backButton = document.getElementById("backButton");
 
   const chordModal = document.getElementById("chordModal");
+  const modeCheckboxes = Array.from(document.querySelectorAll(".chord-choice-checkbox[data-chord-mode]"));
+  const basicChordPanel = document.getElementById("basicChordPanel");
+  const customChordPanel = document.getElementById("customChordPanel");
+  const usedChordPanel = document.getElementById("usedChordPanel");
   const chordSelect = document.getElementById("chordSelect");
   const customChord = document.getElementById("customChord");
+  const customChordPreview = document.getElementById("customChordPreview");
+  const usedChordDiagrams = document.getElementById("usedChordDiagrams");
   const applyChordButton = document.getElementById("applyChordButton");
   const removeChordButton = document.getElementById("removeChordButton");
 
@@ -63,6 +69,11 @@ document.addEventListener("DOMContentLoaded", () => {
   let lines = [];
   // コード選択画面の対象
   let activeTarget = null;
+  // 選択中の選び方（"basic" | "custom" | "used" | ""）
+  let activeChordMode = "";
+  // 「この曲で使われているコードから選ぶ」の候補と、1つだけ選べる選択キー
+  let modalUsedArrangements = [];
+  let selectedUsedArrangementKey = "";
   let isDirty = false;
   let isSaving = false;
 
@@ -129,7 +140,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function ensureSlotShape(slotKey, chordName, fallbackShape = null) {
     if (!slotKey || !chordName) return null;
     const existing = shapes.get(slotKey);
-    if (existing && existing.chord_name === chordName) {
+    if (existing && existing.chord_name === chordName && !fallbackShape) {
       return existing;
     }
 
@@ -193,6 +204,55 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     return entries;
+  }
+
+  // 曲内で使われているコード（コード名＋押さえ方）を重複なしで収集する
+  function collectUniqueSongArrangements() {
+    const activeEntries = collectActiveSlotEntries();
+    const byKey = new Map();
+    const countByChordName = new Map();
+
+    activeEntries.forEach(entry => {
+      const shape = entry.shape || buildDefaultShapeForChord(entry.chordName, entry.slotKey);
+      const key = JSON.stringify({
+        chord: entry.chordName,
+        base_fret: shape.base_fret,
+        positions: shape.positions,
+        fingers: shape.fingers
+      });
+
+      if (!byKey.has(key)) {
+        const variantNumber = (countByChordName.get(entry.chordName) || 0) + 1;
+        countByChordName.set(entry.chordName, variantNumber);
+        byKey.set(key, {
+          key,
+          chordName: entry.chordName,
+          variantNumber,
+          shape: {
+            chord_name: entry.chordName,
+            display_name: entry.chordName,
+            slot_key: "",
+            base_fret: shape.base_fret,
+            positions: [...shape.positions],
+            fingers: [...shape.fingers]
+          }
+        });
+      }
+    });
+
+    return Array.from(byKey.values()).map(item => {
+      const totalVariants = countByChordName.get(item.chordName) || 1;
+      const fretBadge = item.shape.base_fret > 1 ? `${item.shape.base_fret}fr` : "";
+      const variantLabel = totalVariants > 1
+        ? `型${item.variantNumber}${fretBadge ? `・${fretBadge}` : ""}`
+        : fretBadge;
+
+      return {
+        ...item,
+        variantLabel,
+        caption: variantLabel ? `${item.chordName}（${variantLabel}）` : item.chordName
+      };
+    });
   }
 
   function normalizeSection(rawSection) {
@@ -737,10 +797,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     openChordPicker(
       names[index] || "",
-      name => {
+      (name, chosenShape = null) => {
         names[index] = name;
         setChordSequence(line, names);
-        ensureSlotShape(slotKey, name);
+        ensureSlotShape(slotKey, name, chosenShape);
       },
       () => {
         const afterPairs = [];
@@ -1155,9 +1215,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     openChordPicker(
       column.chord,
-      name => {
+      (name, chosenShape = null) => {
         column.chord = name;
-        ensureSlotShape(slotKey, name);
+        ensureSlotShape(slotKey, name, chosenShape);
       },
       () => {
         column.chord = "";
@@ -1742,24 +1802,169 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ==============================
-  // コード選択画面
+  // コード選択画面（3つの排他チェックボックス＋各直下の入力・コード譜枠）
   // ==============================
+
+  function syncChordModeUi() {
+    modeCheckboxes.forEach(checkbox => {
+      const mode = checkbox.dataset.chordMode || "";
+      const isSelected = mode === activeChordMode && activeChordMode !== "";
+      checkbox.checked = isSelected;
+      checkbox.setAttribute("aria-checked", String(isSelected));
+      const block = checkbox.closest(".chord-choice-block");
+      if (block) {
+        block.classList.toggle("is-active", isSelected);
+      }
+    });
+
+    if (basicChordPanel) {
+      basicChordPanel.hidden = activeChordMode !== "basic";
+    }
+    if (customChordPanel) {
+      customChordPanel.hidden = activeChordMode !== "custom";
+    }
+    if (usedChordPanel) {
+      usedChordPanel.hidden = activeChordMode !== "used";
+    }
+
+    if (activeChordMode === "custom") {
+      renderCustomChordPreview();
+    } else if (activeChordMode === "used") {
+      renderUsedChordDiagrams();
+    }
+
+    applyChordButton.disabled = activeChordMode === "";
+  }
+
+  function setActiveChordMode(nextMode) {
+    activeChordMode = nextMode;
+    syncChordModeUi();
+    if (activeChordMode === "custom") {
+      customChord.focus();
+    }
+  }
+
+  function renderCustomChordPreview() {
+    if (!customChordPreview) return;
+    customChordPreview.replaceChildren();
+
+    const rawName = customChord.value.trim();
+    if (!rawName) {
+      const p = document.createElement("p");
+      p.className = "custom-chord-preview-empty";
+      p.textContent = "コード名を入力すると、基準のコード譜が表示されます（例：C#m7）。";
+      customChordPreview.appendChild(p);
+      return;
+    }
+
+    if (!CHORD_NAME_REGEX.test(rawName)) {
+      const p = document.createElement("p");
+      p.className = "custom-chord-preview-empty";
+      p.textContent = "コード名の形式を確認してください。";
+      customChordPreview.appendChild(p);
+      return;
+    }
+
+    const preset = ChordLibrary.lookup(rawName);
+    if (!preset) {
+      const p = document.createElement("p");
+      p.className = "custom-chord-preview-empty";
+      p.textContent = `「${rawName}」の基準コード譜データはありません（このままコード名として追加できます）。`;
+      customChordPreview.appendChild(p);
+      return;
+    }
+
+    if (window.ChordDiagram && typeof ChordDiagram.render === "function") {
+      customChordPreview.appendChild(ChordDiagram.render({
+        ...preset,
+        chord_name: rawName,
+        display_name: rawName
+      }));
+    }
+  }
+
+  function renderUsedChordDiagrams() {
+    if (!usedChordDiagrams) return;
+    usedChordDiagrams.replaceChildren();
+
+    if (modalUsedArrangements.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "used-chord-empty";
+      empty.textContent = "まだこの曲で使われているコードはありません。";
+      usedChordDiagrams.appendChild(empty);
+      return;
+    }
+
+    modalUsedArrangements.forEach(item => {
+      const isSelected = item.key === selectedUsedArrangementKey;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "used-chord-diagram-card";
+      card.classList.toggle("is-selected", isSelected);
+      card.setAttribute("role", "radio");
+      card.setAttribute("aria-checked", String(isSelected));
+      card.title = `${item.caption} を選択`;
+
+      if (window.ChordDiagram && typeof ChordDiagram.render === "function") {
+        card.appendChild(ChordDiagram.render(item.shape));
+      }
+
+      const caption = document.createElement("span");
+      caption.className = "used-chord-diagram-caption";
+      caption.textContent = item.caption;
+      card.appendChild(caption);
+
+      // 1つだけ選べるように排他選択する
+      card.addEventListener("click", () => {
+        selectedUsedArrangementKey = isSelected ? "" : item.key;
+        renderUsedChordDiagrams();
+      });
+
+      usedChordDiagrams.appendChild(card);
+    });
+  }
+
+  // 3つのチェックボックスは常に1つだけ選択可能（チェックを外すことも可能）
+  modeCheckboxes.forEach(checkbox => {
+    checkbox.addEventListener("change", () => {
+      const mode = checkbox.dataset.chordMode || "";
+      if (checkbox.checked) {
+        setActiveChordMode(mode);
+      } else if (activeChordMode === mode) {
+        setActiveChordMode("");
+      }
+    });
+  });
+
+  customChord.addEventListener("input", () => {
+    if (activeChordMode === "custom") {
+      renderCustomChordPreview();
+    }
+  });
 
   function openChordPicker(currentName, onApply, onRemove) {
     activeTarget = { onApply, onRemove };
 
     customChord.value = "";
+    chordSelect.selectedIndex = 0;
+    modalUsedArrangements = collectUniqueSongArrangements();
+    selectedUsedArrangementKey = "";
 
     if (currentName) {
+      removeChordButton.hidden = false;
       const optionExists = Array.from(chordSelect.options)
         .some(option => option.value === currentName);
 
-      chordSelect.value = optionExists ? currentName : "";
-      if (!optionExists) customChord.value = currentName;
-      removeChordButton.hidden = false;
+      if (optionExists) {
+        chordSelect.value = currentName;
+        setActiveChordMode("basic");
+      } else {
+        customChord.value = currentName;
+        setActiveChordMode("custom");
+      }
     } else {
-      chordSelect.selectedIndex = 0;
       removeChordButton.hidden = true;
+      setActiveChordMode("basic");
     }
 
     chordModal.hidden = false;
@@ -1774,11 +1979,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     openChordPicker(
       findChordAt(line, position)?.name || "",
-      name => {
+      (name, chosenShape = null) => {
         removeAtPosition();
         line.chords.push({ position, name });
         line.chords.sort((a, b) => a.position - b.position);
-        ensureSlotShape(slotKey, name);
+        ensureSlotShape(slotKey, name, chosenShape);
       },
       removeAtPosition
     );
@@ -1787,6 +1992,8 @@ document.addEventListener("DOMContentLoaded", () => {
   function closeChordPicker() {
     chordModal.hidden = true;
     activeTarget = null;
+    activeChordMode = "";
+    selectedUsedArrangementKey = "";
   }
 
   document.getElementById("closeChordModal")
@@ -1802,17 +2009,33 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   applyChordButton.addEventListener("click", () => {
-    if (!activeTarget) return;
+    if (!activeTarget || !activeChordMode) return;
 
-    const custom = customChord.value.trim();
-    const chordName = custom || chordSelect.value;
+    let chordName = "";
+    let chosenShape = null;
+
+    if (activeChordMode === "basic") {
+      chordName = chordSelect.value.trim();
+    } else if (activeChordMode === "custom") {
+      chordName = customChord.value.trim();
+    } else if (activeChordMode === "used") {
+      const selectedItem = modalUsedArrangements.find(item =>
+        item.key === selectedUsedArrangementKey
+      );
+      if (!selectedItem) {
+        alert("曲内で使われているコード譜を1つ選択してください。");
+        return;
+      }
+      chordName = selectedItem.chordName;
+      chosenShape = selectedItem.shape;
+    }
 
     if (!CHORD_NAME_REGEX.test(chordName)) {
       alert("コード名を確認してください。例：C、Am、C#m7");
       return;
     }
 
-    activeTarget.onApply(chordName);
+    activeTarget.onApply(chordName, chosenShape);
 
     markDirty();
     renderLines();

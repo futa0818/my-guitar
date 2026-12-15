@@ -294,13 +294,13 @@
   padding-top: 8px;
 }
 
-/* コード図＋文字を縦セットにして横並び */
+/* コード図＋文字を縦セットにして横並び（アルペジオと中間サイズに調整） */
 .play-line-content {
   display: flex;
   align-items: flex-end;
   width: 100%;
-  min-height: 52px;
-  padding: 12px 14px;
+  min-height: 126px;
+  padding: 16px 14px;
   border: none;
   border-radius: 0;
   background: transparent;
@@ -618,7 +618,8 @@
   }
 
   .play-line-content {
-    padding: 10px 8px;
+    min-height: 104px;
+    padding: 12px 8px;
   }
 
   .play-token-unit {
@@ -730,7 +731,7 @@
    アルペジオ（弦の線と数字）
 ============================== */
 .play-arp-block {
-  padding: 16px 14px 12px;
+  padding: 12px 14px 10px;
   overflow-x: auto;
 }
 
@@ -745,12 +746,12 @@
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
-  padding-bottom: 6px;
+  padding-bottom: 4px;
   overflow: visible;
 }
 
 .play-arp-head .chord-diagram svg {
-  width: 56px;
+  width: 50px;
   height: auto;
   display: block;
 }
@@ -769,7 +770,7 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 22px;
+  height: 18px;
   border-left: 1px solid rgba(156, 174, 159, 0.2);
   overflow: visible;
 }
@@ -792,7 +793,7 @@
   padding: 0 3px;
   background: #17231b;
   color: #ff8a7a;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1;
 }
@@ -800,7 +801,7 @@
 /* 奏法文字（H / P / S）を数字の上に小さく表示 */
 .play-arp-tech-label {
   position: absolute;
-  top: -11px;
+  top: -10px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 3;
@@ -833,7 +834,7 @@
   transform: translate(-50%, -50%);
   z-index: 3;
   width: 24px;
-  height: 18px;
+  height: 16px;
   pointer-events: none;
 }
 
@@ -845,10 +846,10 @@
 
 .play-arp-lyric {
   min-width: 0;
-  padding: 8px 4px 0;
+  padding: 6px 4px 0;
   color: var(--text-main);
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: 15px;
+  line-height: 1.4;
   text-align: left;
   white-space: nowrap;
   overflow: visible;
@@ -856,11 +857,15 @@
 
 @media (max-width: 650px) {
   .play-arp-block {
-    padding: 14px 8px 10px;
+    padding: 10px 8px 8px;
   }
 
   .play-arp-head .chord-diagram svg {
-    width: 44px;
+    width: 40px;
+  }
+
+  .play-arp-cell {
+    height: 16px;
   }
 
   .play-arp-lyric {
