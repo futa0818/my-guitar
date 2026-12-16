@@ -170,49 +170,7 @@
       </p>
 
       <div class="chord-choice-list">
-        <!-- 1. 基本コードから選ぶ -->
-        <div class="chord-choice-block" data-mode="basic">
-          <label class="chord-choice-toggle" for="modeBasicCheckbox">
-            <input
-              type="checkbox"
-              id="modeBasicCheckbox"
-              class="chord-choice-checkbox"
-              data-chord-mode="basic"
-            >
-            <span class="chord-choice-title">基本コードから選ぶ</span>
-          </label>
-
-          <div id="basicChordPanel" class="chord-choice-panel" hidden>
-            <label for="chordSelect" class="sr-only">基本コード一覧</label>
-            <select id="chordSelect">
-              <optgroup label="メジャー">
-                <option>C</option><option>C#</option><option>D</option>
-                <option>D#</option><option>E</option><option>F</option>
-                <option>F#</option><option>G</option><option>G#</option>
-                <option>A</option><option>A#</option><option>B</option>
-              </optgroup>
-              <optgroup label="マイナー">
-                <option>Am</option><option>A#m</option><option>Bm</option>
-                <option>Cm</option><option>C#m</option><option>Dm</option>
-                <option>D#m</option><option>Em</option><option>Fm</option>
-                <option>F#m</option><option>Gm</option><option>G#m</option>
-              </optgroup>
-              <optgroup label="セブンス">
-                <option>C7</option><option>D7</option><option>E7</option>
-                <option>F7</option><option>G7</option><option>A7</option>
-                <option>B7</option>
-              </optgroup>
-              <optgroup label="その他">
-                <option>Am7</option><option>Bm7</option><option>Cmaj7</option>
-                <option>Dm7</option><option>Em7</option><option>Fmaj7</option>
-                <option>Gmaj7</option><option>Asus4</option><option>Dsus4</option>
-                <option>Gsus4</option>
-              </optgroup>
-            </select>
-          </div>
-        </div>
-
-        <!-- 2. その他のコードを使う -->
+        <!-- 1. コード名を入力する -->
         <div class="chord-choice-block" data-mode="custom">
           <label class="chord-choice-toggle" for="modeCustomCheckbox">
             <input
@@ -221,15 +179,15 @@
               class="chord-choice-checkbox"
               data-chord-mode="custom"
             >
-            <span class="chord-choice-title">その他のコードを使う</span>
+            <span class="chord-choice-title">コード名を入力する</span>
           </label>
 
           <div id="customChordPanel" class="chord-choice-panel" hidden>
-            <label for="customChord" class="sr-only">その他のコード名</label>
+            <label for="customChord" class="sr-only">コード名</label>
             <input
               type="text"
               id="customChord"
-              placeholder="例：C#m7"
+              placeholder="例：C、Am、C#m7"
               maxlength="12"
             >
             <div
@@ -240,7 +198,7 @@
           </div>
         </div>
 
-        <!-- 3. この曲で使われているコードから選ぶ -->
+        <!-- 2. この曲で使われているコードから選ぶ -->
         <div class="chord-choice-block" data-mode="used">
           <label class="chord-choice-toggle" for="modeUsedCheckbox">
             <input

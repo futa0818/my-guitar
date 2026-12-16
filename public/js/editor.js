@@ -24,10 +24,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const chordModal = document.getElementById("chordModal");
   const modeCheckboxes = Array.from(document.querySelectorAll(".chord-choice-checkbox[data-chord-mode]"));
-  const basicChordPanel = document.getElementById("basicChordPanel");
   const customChordPanel = document.getElementById("customChordPanel");
   const usedChordPanel = document.getElementById("usedChordPanel");
-  const chordSelect = document.getElementById("chordSelect");
   const customChord = document.getElementById("customChord");
   const customChordPreview = document.getElementById("customChordPreview");
   const usedChordDiagrams = document.getElementById("usedChordDiagrams");
@@ -75,7 +73,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let lines = [];
   // コード選択画面の対象
   let activeTarget = null;
-  // 選択中の選び方（"basic" | "custom" | "used" | ""）
+  // 選択中の選び方（"custom" | "used" | ""）
   let activeChordMode = "";
   // 「この曲で使われているコードから選ぶ」の候補と、1つだけ選べる選択キー
   let modalUsedArrangements = [];
@@ -1200,15 +1198,28 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // 指定インデックス（0 .. columns.length）に新列を挿入する
-  // 途中に挿入するとき、直前（index - 1）の列が持っていた「次の列との間の奏法」は新列へ引き継ぐ
+  // ・途中に挿入するとき、直前（index - 1）の列が持っていた「次の列との間の奏法」は新列へ引き継ぐ
+  // ・一番左（index === 0）に挿入するとき、元1列目のコードと歌詞を新しい1列目へ引き継ぐ
   function insertColumn(line, lineIndex, index) {
     const columns = line.arpeggio;
     if (columns.length >= ARPEGGIO_MAX_COLUMNS) return;
 
     const clampedIndex = Math.max(0, Math.min(index, columns.length));
     const inserted = createColumn();
+    let shiftedFirstChordToZero = false;
 
-    if (clampedIndex > 0 && clampedIndex < columns.length) {
+    if (clampedIndex === 0 && columns.length > 0) {
+      const firstCol = columns[0];
+      if (firstCol.chord) {
+        inserted.chord = firstCol.chord;
+        firstCol.chord = "";
+        shiftedFirstChordToZero = true;
+      }
+      if (firstCol.lyric) {
+        inserted.lyric = firstCol.lyric;
+        firstCol.lyric = "";
+      }
+    } else if (clampedIndex > 0 && clampedIndex < columns.length) {
       const prevCol = columns[clampedIndex - 1];
       const prevTechs = normalizeTechniquesArray(prevCol.techniques);
       inserted.techniques[0] = prevTechs[0];
@@ -1217,7 +1228,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     columns.splice(clampedIndex, 0, inserted);
     shiftArpeggioShapes(lineIndex, columns, newIdx => {
-      if (newIdx === clampedIndex) return null;
+      if (newIdx === clampedIndex) {
+        return shiftedFirstChordToZero ? 0 : null;
+      }
       return newIdx > clampedIndex ? newIdx - 1 : newIdx;
     });
     markDirty();
@@ -1229,31 +1242,33 @@ document.addEventListener("DOMContentLoaded", () => {
     const columns = line.arpeggio;
     if (columns.length <= 1) return;
 
-    const column = columns[index];
-    const next = columns[index + 1];
+    const clampedIndex = Math.max(0, Math.min(index, columns.length - 1));
+    const column = columns[clampedIndex];
+    const next = columns[clampedIndex + 1];
 
     if (column.chord && next && !next.chord) {
       next.chord = column.chord;
       next.lyric = column.lyric + next.lyric;
     } else if (column.lyric) {
-      if (index > 0) {
-        columns[segmentStartBefore(columns, index)].lyric += column.lyric;
+      if (clampedIndex > 0) {
+        columns[segmentStartBefore(columns, clampedIndex)].lyric += column.lyric;
       } else if (next) {
         next.lyric = column.lyric + next.lyric;
       }
     }
 
-    columns.splice(index, 1);
-    shiftArpeggioShapes(lineIndex, columns, newIdx => (newIdx >= index ? newIdx + 1 : newIdx));
+    columns.splice(clampedIndex, 1);
+    shiftArpeggioShapes(lineIndex, columns, newIdx => (newIdx >= clampedIndex ? newIdx + 1 : newIdx));
     markDirty();
     renderLines();
   }
 
   // 縦ライン（列 index の左境界）上の操作ガター
-  // ・1〜3弦（stringNumber <= 3）：「＋」で index 位置に列を追加
-  // ・4〜6弦（stringNumber >= 4）：「−」で右側の列（index 列）を削除
+  // ・1〜3弦（stringNumber <= 3）：「＋」で index 位置に列を追加（index === 0 のときは一番左に追加）
+  // ・4〜6弦（stringNumber >= 4）：「−」で index 列を削除（index >= 0、一番左の列も削除可能）
   function createColumnEdgeGutter(line, lineIndex, columnIndex, stringNumber, colCount, isMaxReached) {
     const isUpperHalf = stringNumber <= 3;
+
     const gutter = document.createElement("div");
     gutter.className = `arp-edge-gutter ${isUpperHalf ? "arp-edge-gutter--add" : "arp-edge-gutter--remove"}`;
 
@@ -1264,8 +1279,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (isUpperHalf) {
       button.textContent = "+";
       button.disabled = isMaxReached;
-      button.ariaLabel = `${columnIndex}列目と${columnIndex + 1}列目の間に列を追加（${stringNumber}弦ライン）`;
-      button.title = `${columnIndex}列目と${columnIndex + 1}列目の間に列を追加`;
+      const label = columnIndex === 0
+        ? "一番左に列を追加"
+        : `${columnIndex}列目と${columnIndex + 1}列目の間に列を追加`;
+      button.ariaLabel = `${label}（${stringNumber}弦ライン）`;
+      button.title = label;
       button.addEventListener("click", event => {
         event.stopPropagation();
         insertColumn(line, lineIndex, columnIndex);
@@ -1375,17 +1393,16 @@ document.addEventListener("DOMContentLoaded", () => {
         const cell = document.createElement("div");
         cell.className = "arp-cell";
 
-        if (index >= 1) {
-          cell.appendChild(
-            createColumnEdgeGutter(
-              line,
-              lineIndex,
-              index,
-              stringNumber,
-              colCount,
-              isMaxReached
-            )
-          );
+        const gutter = createColumnEdgeGutter(
+          line,
+          lineIndex,
+          index,
+          stringNumber,
+          colCount,
+          isMaxReached
+        );
+        if (gutter) {
+          cell.appendChild(gutter);
         }
 
         cell.appendChild(createNoteInput(lineIndex, columns, index, stringNumber));
@@ -1879,7 +1896,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ==============================
-  // コード選択画面（3つの排他チェックボックス＋各直下の入力・コード譜枠）
+  // コード選択画面（排他チェックボックス＋各直下の入力・コード譜枠）
   // ==============================
 
   function syncChordModeUi() {
@@ -1894,9 +1911,6 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
 
-    if (basicChordPanel) {
-      basicChordPanel.hidden = activeChordMode !== "basic";
-    }
     if (customChordPanel) {
       customChordPanel.hidden = activeChordMode !== "custom";
     }
@@ -2001,7 +2015,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // 3つのチェックボックスは常に1つだけ選択可能（チェックを外すことも可能）
+  // チェックボックスは常に1つだけ選択可能（チェックを外すことも可能）
   modeCheckboxes.forEach(checkbox => {
     checkbox.addEventListener("change", () => {
       const mode = checkbox.dataset.chordMode || "";
@@ -2019,32 +2033,63 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  function submitChordSelection() {
+    if (!activeTarget || !activeChordMode) return;
+
+    let chordName = "";
+    let chosenShape = null;
+
+    if (activeChordMode === "custom") {
+      chordName = customChord.value.trim();
+    } else if (activeChordMode === "used") {
+      const selectedItem = modalUsedArrangements.find(item =>
+        item.key === selectedUsedArrangementKey
+      );
+      if (!selectedItem) {
+        alert("曲内で使われているコード譜を1つ選択してください。");
+        return;
+      }
+      chordName = selectedItem.chordName;
+      chosenShape = selectedItem.shape;
+    }
+
+    if (!CHORD_NAME_REGEX.test(chordName)) {
+      alert("コード名を確認してください。例：C、Am、C#m7");
+      return;
+    }
+
+    activeTarget.onApply(chordName, chosenShape);
+
+    markDirty();
+    renderLines();
+    closeChordPicker();
+  }
+
+  customChord.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    submitChordSelection();
+  });
+
+  chordModal.addEventListener("keydown", event => {
+    if (chordModal.hidden || event.key !== "Enter" || event.isComposing) return;
+    const tag = event.target?.tagName;
+    if (tag === "BUTTON") return;
+    event.preventDefault();
+    submitChordSelection();
+  });
+
   function openChordPicker(currentName, onApply, onRemove) {
     activeTarget = { onApply, onRemove };
 
-    customChord.value = "";
-    chordSelect.selectedIndex = 0;
+    customChord.value = currentName || "";
     modalUsedArrangements = collectUniqueSongArrangements();
     selectedUsedArrangementKey = "";
-
-    if (currentName) {
-      removeChordButton.hidden = false;
-      const optionExists = Array.from(chordSelect.options)
-        .some(option => option.value === currentName);
-
-      if (optionExists) {
-        chordSelect.value = currentName;
-        setActiveChordMode("basic");
-      } else {
-        customChord.value = currentName;
-        setActiveChordMode("custom");
-      }
-    } else {
-      removeChordButton.hidden = true;
-      setActiveChordMode("basic");
-    }
+    removeChordButton.hidden = !currentName;
 
     chordModal.hidden = false;
+    setActiveChordMode("custom");
+    customChord.select();
   }
 
   function openStrokeChordPicker(line, lineIndex, position) {
@@ -2085,39 +2130,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  applyChordButton.addEventListener("click", () => {
-    if (!activeTarget || !activeChordMode) return;
-
-    let chordName = "";
-    let chosenShape = null;
-
-    if (activeChordMode === "basic") {
-      chordName = chordSelect.value.trim();
-    } else if (activeChordMode === "custom") {
-      chordName = customChord.value.trim();
-    } else if (activeChordMode === "used") {
-      const selectedItem = modalUsedArrangements.find(item =>
-        item.key === selectedUsedArrangementKey
-      );
-      if (!selectedItem) {
-        alert("曲内で使われているコード譜を1つ選択してください。");
-        return;
-      }
-      chordName = selectedItem.chordName;
-      chosenShape = selectedItem.shape;
-    }
-
-    if (!CHORD_NAME_REGEX.test(chordName)) {
-      alert("コード名を確認してください。例：C、Am、C#m7");
-      return;
-    }
-
-    activeTarget.onApply(chordName, chosenShape);
-
-    markDirty();
-    renderLines();
-    closeChordPicker();
-  });
+  applyChordButton.addEventListener("click", submitChordSelection);
 
   removeChordButton.addEventListener("click", () => {
     if (!activeTarget) return;

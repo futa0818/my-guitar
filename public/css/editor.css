@@ -1046,14 +1046,14 @@
   pointer-events: none;
 }
 
-/* 縦ライン上の「列を間に追加（上3弦：+）／右の列を削除（下3弦：-）」ガター */
+/* 縦ライン上の「列を間に追加（上3弦：+）／列を削除（下3弦：-）」ガター */
 .arp-edge-gutter {
   position: absolute;
   top: 1px;
   bottom: 1px;
   left: -9px;
   width: 18px;
-  z-index: 3;
+  z-index: 7;
   display: flex;
   align-items: center;
   justify-content: center;
