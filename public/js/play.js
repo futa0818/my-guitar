@@ -9,7 +9,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const artistElement = $("songArtist");
   const capoElement = $("songCapo");
   const myCapoElement = $("songMyCapo");
-  const strokeElement = $("songStroke");
+  const mobileScrollSpeedElement = $("songMobileScrollSpeed");
+  const pcScrollSpeedElement = $("songPcScrollSpeed");
+  const basicStrokeElement = $("songBasicStroke");
   const lineList = $("lineList");
   const status = $("playStatus");
   const editButton = $("editButton");
@@ -42,9 +44,10 @@ document.addEventListener("DOMContentLoaded", () => {
   let resizeRafId = null;
   let sheetResizeObserver = null;
 
-  const MIN_SPEED = Number(speedRange?.min) || 10;
-  const MAX_SPEED = Number(speedRange?.max) || 140;
-  const SPEED_STEP = Number(speedRange?.step) || 5;
+  const SPEED_STEPS = 20;
+  const DEFAULT_SPEED_LEVEL = 6;
+  const MIN_SPEED_PX_PER_SEC = 8;
+  const MAX_SPEED_PX_PER_SEC = 95;
 
   let isScrolling = false;
   let rafId = null;
@@ -76,6 +79,13 @@ document.addEventListener("DOMContentLoaded", () => {
     return num === 0 ? "なし" : `${num} フレット`;
   }
 
+  function formatScrollSpeedLabel(value) {
+    if (value === null || value === undefined || value === "") return "—";
+    const num = Number(value);
+    if (!Number.isInteger(num) || num < 1 || num > 20) return "—";
+    return `${num}/20`;
+  }
+
   function normalizeSection(rawSection) {
     const value = typeof rawSection === "string" ? rawSection.trim() : "";
     return ALLOWED_SECTIONS.has(value) ? value : "歌詞";
@@ -93,8 +103,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return STROKE_ALIAS_MAP.get(trimmed) || "";
   }
 
-  function normalizeStrokeTokens(rawLine) {
-    const raw = rawLine?.stroke_tokens ?? rawLine?.stroke_pattern ?? rawLine?.strokePattern ?? "";
+  function parseStrokeTokenList(raw) {
     if (Array.isArray(raw)) {
       return raw.map(canonicalizeStrokeToken).filter(Boolean);
     }
@@ -103,6 +112,34 @@ document.addEventListener("DOMContentLoaded", () => {
       return matches.map(canonicalizeStrokeToken).filter(Boolean);
     }
     return [];
+  }
+
+  function normalizeStrokeTokens(rawLine) {
+    const raw = rawLine?.stroke_tokens ?? rawLine?.stroke_pattern ?? rawLine?.strokePattern ?? "";
+    return parseStrokeTokenList(raw);
+  }
+
+  function renderBasicStroke(song) {
+    if (!basicStrokeElement) return;
+    const raw = song?.basic_stroke_tokens ?? song?.basic_stroke ?? "";
+    const tokens = parseStrokeTokenList(raw);
+
+    basicStrokeElement.replaceChildren();
+
+    if (tokens.length === 0) {
+      const empty = document.createElement("span");
+      empty.className = "play-basic-stroke-empty";
+      empty.textContent = "—";
+      basicStrokeElement.appendChild(empty);
+      return;
+    }
+
+    tokens.forEach(token => {
+      const chip = document.createElement("span");
+      chip.className = "play-stroke-token";
+      chip.textContent = token;
+      basicStrokeElement.appendChild(chip);
+    });
   }
 
   function normalizeTechnique(rawTech) {
@@ -668,19 +705,40 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  function getSpeedLevel() {
+    const minLevel = Number(speedRange?.min) || 1;
+    const maxLevel = Number(speedRange?.max) || SPEED_STEPS;
+    const raw = Number(speedRange?.value);
+    if (!Number.isFinite(raw)) return DEFAULT_SPEED_LEVEL;
+    return Math.min(maxLevel, Math.max(minLevel, Math.round(raw)));
+  }
+
+  // 1〜20段階を px/秒 に変換する（最大速度は従来の 140 px/s より抑えた 95 px/s）
+  function speedLevelToPxPerSec(level) {
+    const minLevel = Number(speedRange?.min) || 1;
+    const maxLevel = Number(speedRange?.max) || SPEED_STEPS;
+    if (maxLevel <= minLevel) return MIN_SPEED_PX_PER_SEC;
+    const ratio = (level - minLevel) / (maxLevel - minLevel);
+    return MIN_SPEED_PX_PER_SEC + (MAX_SPEED_PX_PER_SEC - MIN_SPEED_PX_PER_SEC) * ratio;
+  }
+
   function getSpeed() {
-    return Number(speedRange?.value) || 40;
+    return speedLevelToPxPerSec(getSpeedLevel());
   }
 
   function updateSpeedDisplay() {
     if (speedValue) {
-      speedValue.textContent = `${getSpeed()} px/s`;
+      const level = getSpeedLevel();
+      const maxLevel = Number(speedRange?.max) || SPEED_STEPS;
+      speedValue.textContent = `${level}/${maxLevel}`;
     }
   }
 
-  function setSpeed(nextSpeed) {
+  function setSpeedLevel(nextLevel) {
     if (!speedRange) return;
-    const clamped = Math.min(MAX_SPEED, Math.max(MIN_SPEED, nextSpeed));
+    const minLevel = Number(speedRange.min) || 1;
+    const maxLevel = Number(speedRange.max) || SPEED_STEPS;
+    const clamped = Math.min(maxLevel, Math.max(minLevel, Math.round(nextLevel)));
     speedRange.value = String(clamped);
     updateSpeedDisplay();
   }
@@ -695,7 +753,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function updateToggleButton() {
     if (!autoScrollToggle) return;
-    autoScrollToggle.textContent = isScrolling ? "❚❚ 停止" : "▶ 自動スクロール";
+    autoScrollToggle.textContent = isScrolling ? "❚❚" : "▶";
+    const label = isScrolling ? "自動スクロール停止" : "自動スクロール";
+    autoScrollToggle.setAttribute("aria-label", label);
+    autoScrollToggle.setAttribute("title", label);
     autoScrollToggle.classList.toggle("is-playing", isScrolling);
   }
 
@@ -763,8 +824,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   autoScrollToggle?.addEventListener("click", toggleAutoScroll);
   speedRange?.addEventListener("input", updateSpeedDisplay);
-  speedDownButton?.addEventListener("click", () => setSpeed(getSpeed() - SPEED_STEP));
-  speedUpButton?.addEventListener("click", () => setSpeed(getSpeed() + SPEED_STEP));
+  speedDownButton?.addEventListener("click", () => setSpeedLevel(getSpeedLevel() - 1));
+  speedUpButton?.addEventListener("click", () => setSpeedLevel(getSpeedLevel() + 1));
 
   scrollTopButton?.addEventListener("click", () => {
     stopAutoScroll();
@@ -809,12 +870,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (myCapoElement) {
       myCapoElement.textContent = formatCapoLabel(song.my_capo ?? song.capo ?? 0);
     }
-
-    if (strokeElement) {
-      const strokeRow = Array.isArray(song.strokes) ? song.strokes[0] : null;
-      const strokeText = strokeRow?.pattern || strokeRow?.stroke || "";
-      strokeElement.textContent = strokeText || "—";
+    if (mobileScrollSpeedElement) {
+      mobileScrollSpeedElement.textContent = formatScrollSpeedLabel(song.mobile_scroll_speed);
     }
+    if (pcScrollSpeedElement) {
+      pcScrollSpeedElement.textContent = formatScrollSpeedLabel(song.pc_scroll_speed);
+    }
+
+    renderBasicStroke(song);
 
     document.title = `${song.title || "曲"} | My Guitar`;
     editButton.disabled = false;
@@ -869,7 +932,15 @@ document.addEventListener("DOMContentLoaded", () => {
       artistElement.textContent = "";
       capoElement.textContent = "—";
       if (myCapoElement) myCapoElement.textContent = "—";
-      if (strokeElement) strokeElement.textContent = "—";
+      if (mobileScrollSpeedElement) mobileScrollSpeedElement.textContent = "—";
+      if (pcScrollSpeedElement) pcScrollSpeedElement.textContent = "—";
+      if (basicStrokeElement) {
+        basicStrokeElement.replaceChildren();
+        const empty = document.createElement("span");
+        empty.className = "play-basic-stroke-empty";
+        empty.textContent = "—";
+        basicStrokeElement.appendChild(empty);
+      }
       editButton.disabled = true;
       if (autoScrollToggle) autoScrollToggle.disabled = true;
       showError(error.message || "曲を読み込めませんでした。サーバーを確認してください。");

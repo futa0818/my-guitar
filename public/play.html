@@ -17,19 +17,31 @@
         <h2 id="songTitle">読み込み中...</h2>
         <p id="songArtist" class="play-song-artist"></p>
       </div>
-      <div class="play-capo-group" aria-label="カポ情報">
-        <div class="play-song-meta">
-          <span class="play-meta-label">原曲 CAPO</span>
-          <strong id="songCapo">—</strong>
+
+      <div class="play-song-info-stack">
+        <div class="play-song-info-top-row" aria-label="カポ・おすすめ自動スクロール情報">
+          <div class="play-song-meta">
+            <span class="play-meta-label">原曲 CAPO</span>
+            <strong id="songCapo">—</strong>
+          </div>
+          <div class="play-song-meta">
+            <span class="play-meta-label">自分 CAPO</span>
+            <strong id="songMyCapo">—</strong>
+          </div>
+          <div class="play-song-meta">
+            <span class="play-meta-label">スマホ版</span>
+            <strong id="songMobileScrollSpeed">—</strong>
+          </div>
+          <div class="play-song-meta">
+            <span class="play-meta-label">PC版</span>
+            <strong id="songPcScrollSpeed">—</strong>
+          </div>
         </div>
-        <div class="play-song-meta">
-          <span class="play-meta-label">自分 CAPO</span>
-          <strong id="songMyCapo">—</strong>
+
+        <div class="play-basic-stroke-box">
+          <span class="play-meta-label">基本ストローク</span>
+          <div id="songBasicStroke" class="play-basic-stroke-value">—</div>
         </div>
-      </div>
-      <div class="play-song-meta">
-        <span class="play-meta-label">STROKE</span>
-        <strong id="songStroke" class="play-stroke-value">—</strong>
       </div>
     </section>
 
@@ -69,21 +81,31 @@
         type="button"
         id="autoScrollToggle"
         class="play-autoscroll-toggle"
+        aria-label="自動スクロール"
+        title="自動スクロール"
         disabled
       >
-        ▶ 自動スクロール
+        ▶
       </button>
+
+      <span
+        id="speedValue"
+        class="play-autoscroll-value"
+        aria-live="polite"
+      >
+        6/20
+      </span>
 
       <div class="play-autoscroll-speed">
         <input
           type="range"
           id="speedRange"
           class="play-autoscroll-range"
-          min="10"
-          max="140"
-          step="5"
-          value="40"
-          aria-label="スクロール速度（px/秒）"
+          min="1"
+          max="20"
+          step="1"
+          value="6"
+          aria-label="スクロール速度（1〜20段階）"
         >
       </div>
 

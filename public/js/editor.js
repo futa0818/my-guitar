@@ -7,6 +7,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const artistInput = document.getElementById("editorArtist");
   const capoInput = document.getElementById("editorCapo");
   const myCapoInput = document.getElementById("editorMyCapo");
+  const mobileScrollSpeedSelect = document.getElementById("editorMobileScrollSpeed");
+  const pcScrollSpeedSelect = document.getElementById("editorPcScrollSpeed");
+  const basicStrokeUndoButton = document.getElementById("basicStrokeUndoButton");
+  const basicStrokeClearButton = document.getElementById("basicStrokeClearButton");
+  const basicStrokeStrip = document.getElementById("basicStrokeStrip");
   const strokeInput = document.getElementById("editorStroke");
   const clearStrokeButton = document.getElementById("clearStrokeButton");
   const lineList = document.getElementById("lineList");
@@ -66,6 +71,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const ARPEGGIO_NARROW_WIDTH = 48;
   const MAX_FRET = 24;
 
+  let basicStrokeTokens = [];
   let lines = [];
   // コード選択画面の対象
   let activeTarget = null;
@@ -114,6 +120,42 @@ document.addEventListener("DOMContentLoaded", () => {
         .filter(Boolean);
     }
     return [];
+  }
+
+  function renderBasicStrokeEditor() {
+    if (!basicStrokeStrip) return;
+    basicStrokeTokens = normalizeStrokeTokens(basicStrokeTokens);
+
+    if (basicStrokeUndoButton) {
+      basicStrokeUndoButton.disabled = basicStrokeTokens.length === 0;
+    }
+    if (basicStrokeClearButton) {
+      basicStrokeClearButton.disabled = basicStrokeTokens.length === 0;
+    }
+
+    basicStrokeStrip.replaceChildren();
+
+    if (basicStrokeTokens.length === 0) {
+      const placeholder = document.createElement("span");
+      placeholder.className = "inst-stroke-placeholder";
+      placeholder.textContent = "上のボタンで基本ストローク記号を並べてください";
+      basicStrokeStrip.appendChild(placeholder);
+      return;
+    }
+
+    basicStrokeTokens.forEach((token, tokenIdx) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "inst-stroke-token";
+      chip.textContent = token;
+      chip.title = `${tokenIdx + 1}番目の記号を削除`;
+      chip.addEventListener("click", () => {
+        basicStrokeTokens.splice(tokenIdx, 1);
+        markDirty();
+        renderBasicStrokeEditor();
+      });
+      basicStrokeStrip.appendChild(chip);
+    });
   }
 
   function buildDefaultShapeForChord(chordName, slotKey = "") {
@@ -368,6 +410,41 @@ document.addEventListener("DOMContentLoaded", () => {
       markDirty();
     });
   });
+
+  [mobileScrollSpeedSelect, pcScrollSpeedSelect].forEach(select => {
+    if (!select) return;
+    select.addEventListener("change", () => {
+      markDirty();
+    });
+  });
+
+  document.querySelectorAll("[data-basic-stroke-token]").forEach(button => {
+    button.addEventListener("click", () => {
+      const canonical = canonicalizeStrokeToken(button.dataset.basicStrokeToken);
+      if (!canonical) return;
+      basicStrokeTokens.push(canonical);
+      markDirty();
+      renderBasicStrokeEditor();
+    });
+  });
+
+  if (basicStrokeUndoButton) {
+    basicStrokeUndoButton.addEventListener("click", () => {
+      if (basicStrokeTokens.length === 0) return;
+      basicStrokeTokens.pop();
+      markDirty();
+      renderBasicStrokeEditor();
+    });
+  }
+
+  if (basicStrokeClearButton) {
+    basicStrokeClearButton.addEventListener("click", () => {
+      if (basicStrokeTokens.length === 0) return;
+      basicStrokeTokens = [];
+      markDirty();
+      renderBasicStrokeEditor();
+    });
+  }
 
   document.querySelectorAll(".stroke-chip[data-token]").forEach(button => {
     button.addEventListener("click", () => {
@@ -2202,6 +2279,23 @@ document.addEventListener("DOMContentLoaded", () => {
       if (myCapoInput) {
         myCapoInput.value = song.my_capo ?? song.capo ?? 0;
       }
+      if (mobileScrollSpeedSelect) {
+        mobileScrollSpeedSelect.value =
+          song.mobile_scroll_speed !== null && song.mobile_scroll_speed !== undefined
+            ? String(song.mobile_scroll_speed)
+            : "";
+      }
+      if (pcScrollSpeedSelect) {
+        pcScrollSpeedSelect.value =
+          song.pc_scroll_speed !== null && song.pc_scroll_speed !== undefined
+            ? String(song.pc_scroll_speed)
+            : "";
+      }
+
+      basicStrokeTokens = normalizeStrokeTokens(
+        song.basic_stroke_tokens ?? song.basic_stroke ?? ""
+      );
+      renderBasicStrokeEditor();
 
       if (strokeInput) {
         const firstStroke = Array.isArray(song.strokes) ? song.strokes[0] : null;
@@ -2250,6 +2344,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const capo = Number(capoText);
     const myCapoText = myCapoInput ? myCapoInput.value.trim() : capoText;
     const myCapo = Number(myCapoText);
+    const mobileScrollSpeed = mobileScrollSpeedSelect && mobileScrollSpeedSelect.value !== ""
+      ? Number(mobileScrollSpeedSelect.value)
+      : null;
+    const pcScrollSpeed = pcScrollSpeedSelect && pcScrollSpeedSelect.value !== ""
+      ? Number(pcScrollSpeedSelect.value)
+      : null;
+    const normalizedBasicStroke = normalizeStrokeTokens(basicStrokeTokens);
     // 入力欄がないときは送らない（登録済みのストロークを消さないため）
     const stroke = strokeInput ? strokeInput.value.trim() : undefined;
 
@@ -2318,6 +2419,10 @@ document.addEventListener("DOMContentLoaded", () => {
           artist,
           capo,
           my_capo: myCapo,
+          basic_stroke: normalizedBasicStroke.join(""),
+          basic_stroke_tokens: normalizedBasicStroke,
+          mobile_scroll_speed: mobileScrollSpeed,
+          pc_scroll_speed: pcScrollSpeed,
           stroke,
           lyrics,
           lines: serializedLines,
@@ -2344,6 +2449,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  renderBasicStrokeEditor();
   syncSaveButtonState();
   loadSong();
 });

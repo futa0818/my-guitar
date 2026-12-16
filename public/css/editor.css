@@ -52,6 +52,7 @@
 }
 
 .editor-card input,
+.basic-info-select,
 .chord-modal input,
 .chord-modal select {
   width: 100%;
@@ -66,10 +67,28 @@
   box-sizing: border-box;
 }
 
+.basic-info-select {
+  cursor: pointer;
+}
+
 .editor-card input:focus,
+.basic-info-select:focus,
 .chord-modal input:focus,
 .chord-modal select:focus {
   border-color: var(--color-primary);
+}
+
+.basic-stroke-block {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px dashed rgba(156, 174, 159, 0.25);
+}
+
+.basic-stroke-label {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--text-main);
+  font-size: 13px;
 }
 
 .capo-row {
@@ -318,7 +337,7 @@
   color: #ffd0d0;
 }
 
-/* 上にコード図、その下にコード名／＋、一番下に文字を縦セットにして横並び */
+/* 上にコード図、その下にコード名/＋、一番下に文字を縦セットにして横並び */
 .line-token-strip {
   display: flex;
   align-items: flex-end;

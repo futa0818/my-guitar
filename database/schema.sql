@@ -5,6 +5,9 @@ CREATE TABLE IF NOT EXISTS songs (
     song_key TEXT,
     capo INTEGER NOT NULL DEFAULT 0,
     my_capo INTEGER NOT NULL DEFAULT 0,
+    basic_stroke TEXT NOT NULL DEFAULT '',
+    mobile_scroll_speed INTEGER,
+    pc_scroll_speed INTEGER,
     cover_image TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP

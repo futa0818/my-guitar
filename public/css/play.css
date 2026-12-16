@@ -10,7 +10,6 @@
 
 .play-header,
 .play-section-heading,
-.play-song-card,
 .play-line-heading,
 .play-header-actions {
   display: flex;
@@ -73,10 +72,13 @@
 }
 
 .play-song-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
   min-height: 150px;
   padding: 26px 30px;
   margin-bottom: 24px;
-  flex-wrap: nowrap;
 }
 
 .play-song-heading {
@@ -98,28 +100,32 @@
   overflow-wrap: anywhere;
 }
 
-.play-capo-group {
+/* 右側エリア：上段に4ブロック横並び、下段に基本ストロークを広く配置 */
+.play-song-info-stack {
   display: flex;
+  flex-direction: column;
   align-items: stretch;
-  justify-content: flex-end;
   gap: 10px;
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
+  flex: 0 1 560px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.play-song-info-top-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
 }
 
 .play-song-meta {
-  min-width: 105px;
-  padding: 13px 17px;
+  min-width: 0;
+  padding: 10px 10px;
   border: 1px solid var(--border);
   border-radius: 9px;
+  background: #111a14;
   text-align: center;
   box-sizing: border-box;
-  flex: 0 0 auto;
-}
-
-/* HTML上で STROKE が .play-capo-group の外にある場合も横並びに揃える */
-.play-song-card > .play-song-meta {
-  flex-shrink: 0;
 }
 
 .play-meta-label {
@@ -127,13 +133,45 @@
   margin-bottom: 5px;
   color: var(--text-sub);
   font-size: 10px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .play-song-meta strong {
-  font-size: 14px;
+  display: block;
+  font-size: 13px;
   white-space: nowrap;
+}
+
+.play-basic-stroke-box {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #111a14;
+  box-sizing: border-box;
+}
+
+.play-basic-stroke-box .play-meta-label {
+  margin-bottom: 6px;
+  text-align: left;
+  letter-spacing: 0.06em;
+}
+
+.play-basic-stroke-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+}
+
+.play-basic-stroke-empty {
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .play-sheet-card {
@@ -410,7 +448,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  width: min(100% - 24px, 760px);
+  width: min(100% - 24px, 820px);
   padding: 10px 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -425,13 +463,14 @@
   align-items: center;
   justify-content: center;
   height: 38px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px solid var(--color-primary);
   border-radius: 7px;
   background: var(--color-primary);
   color: #142018;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -448,6 +487,7 @@
   color: var(--text-main);
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -471,6 +511,16 @@
 .play-autoscroll-toggle:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.play-autoscroll-value {
+  min-width: 38px;
+  color: var(--text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .play-autoscroll-speed {
@@ -515,9 +565,9 @@
 
 @media (max-width: 960px) {
   .play-song-card {
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
     padding: 18px 16px;
   }
 
@@ -525,13 +575,13 @@
     font-size: 20px;
   }
 
-  .play-capo-group {
-    gap: 6px;
+  .play-song-info-stack {
+    flex: none;
+    width: 100%;
   }
 
   .play-song-meta {
-    min-width: 74px;
-    padding: 9px 8px;
+    padding: 9px 6px;
   }
 
   .play-meta-label {
@@ -568,9 +618,9 @@
   }
 
   .play-song-card {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
     padding: 14px 12px;
     margin-bottom: 18px;
   }
@@ -585,13 +635,12 @@
     font-size: 12px;
   }
 
-  .play-capo-group {
+  .play-song-info-top-row {
     gap: 4px;
   }
 
   .play-song-meta {
-    min-width: 58px;
-    padding: 7px 6px;
+    padding: 7px 4px;
     border-radius: 7px;
   }
 
@@ -603,6 +652,17 @@
 
   .play-song-meta strong {
     font-size: 11px;
+  }
+
+  .play-basic-stroke-box {
+    padding: 8px 10px;
+  }
+
+  .play-stroke-token {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 5px;
+    font-size: 13px;
   }
 
   .play-sheet-card {
@@ -671,6 +731,11 @@
     font-size: 11px;
   }
 
+  .play-autoscroll-value {
+    min-width: 34px;
+    font-size: 11px;
+  }
+
   .play-autoscroll-speed {
     order: 4;
     width: 100%;
@@ -680,7 +745,7 @@
 
 @media (max-width: 480px) {
   .play-song-card {
-    gap: 6px;
+    gap: 10px;
     padding: 12px 10px;
   }
 
@@ -688,13 +753,12 @@
     font-size: 15px;
   }
 
-  .play-capo-group {
+  .play-song-info-top-row {
     gap: 3px;
   }
 
   .play-song-meta {
-    min-width: 50px;
-    padding: 6px 4px;
+    padding: 6px 3px;
   }
 
   .play-meta-label {
@@ -713,12 +777,6 @@
     min-width: 18px;
     font-size: 14px;
   }
-}
-
-.play-stroke-value {
-  font-family: monospace;
-  letter-spacing: 0.08em;
-  color: var(--color-primary);
 }
 
 .play-line-row + .play-arp-block,

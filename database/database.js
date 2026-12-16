@@ -17,11 +17,23 @@ const schema = fs.readFileSync(schemaPath, "utf8");
 
 db.exec(schema);
 
-// 既存のDBに cover_image 列がない場合だけ追加する
+// 既存のDBに不足している列があれば追加する
 const songColumns = db.prepare("PRAGMA table_info(songs)").all();
 if (!songColumns.some(column => column.name === "cover_image")) {
   db.exec("ALTER TABLE songs ADD COLUMN cover_image TEXT");
   console.log("データベースにカバー画像列を追加しました。");
+}
+if (!songColumns.some(column => column.name === "basic_stroke")) {
+  db.exec("ALTER TABLE songs ADD COLUMN basic_stroke TEXT NOT NULL DEFAULT ''");
+  console.log("データベースに基本ストローク列を追加しました。");
+}
+if (!songColumns.some(column => column.name === "mobile_scroll_speed")) {
+  db.exec("ALTER TABLE songs ADD COLUMN mobile_scroll_speed INTEGER");
+  console.log("データベースにスマホ版自動スクロール速度列を追加しました。");
+}
+if (!songColumns.some(column => column.name === "pc_scroll_speed")) {
+  db.exec("ALTER TABLE songs ADD COLUMN pc_scroll_speed INTEGER");
+  console.log("データベースにPC版自動スクロール速度列を追加しました。");
 }
 
 // 削除した曲のデータが残っていたら掃除する

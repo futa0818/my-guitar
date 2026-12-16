@@ -118,6 +118,17 @@ function parseCapoValue(rawValue, fallbackValue = 0) {
   return parsed;
 }
 
+function parseScrollSpeedValue(rawValue) {
+  if (rawValue === undefined || rawValue === null || rawValue === "") {
+    return null;
+  }
+  const parsed = Number(rawValue);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 20) {
+    return null;
+  }
+  return parsed;
+}
+
 function normalizeSection(rawSection) {
   const value = typeof rawSection === "string" ? rawSection.trim() : "";
   return ALLOWED_SECTIONS.has(value) ? value : "歌詞";
@@ -278,9 +289,15 @@ app.get("/api/songs/:id", (req, res) => {
       ORDER BY id ASC
     `).all(song.id);
 
+    const basicStrokeTokens = normalizeStrokeTokens(song.basic_stroke) || [];
+
     res.json({
       ...song,
       my_capo: song.my_capo ?? song.capo ?? 0,
+      basic_stroke: basicStrokeTokens.join(""),
+      basic_stroke_tokens: basicStrokeTokens,
+      mobile_scroll_speed: parseScrollSpeedValue(song.mobile_scroll_speed),
+      pc_scroll_speed: parseScrollSpeedValue(song.pc_scroll_speed),
       lines,
       chords,
       strokes
@@ -627,6 +644,30 @@ app.put("/api/songs/:id/editor", (req, res) => {
       });
     }
 
+    const rawBasicStroke = req.body.basic_stroke_tokens ?? req.body.basic_stroke;
+    const basicStrokeTokens = rawBasicStroke === undefined
+      ? null
+      : normalizeStrokeTokens(rawBasicStroke);
+    if (basicStrokeTokens === null || basicStrokeTokens.length > STROKE_MAX_TOKENS) {
+      return res.status(400).json({ error: "基本ストロークの形式が正しくありません。" });
+    }
+
+    const rawMobileSpeed = req.body.mobile_scroll_speed;
+    const mobileScrollSpeed = rawMobileSpeed === undefined || rawMobileSpeed === null || rawMobileSpeed === ""
+      ? null
+      : parseScrollSpeedValue(rawMobileSpeed);
+    if (rawMobileSpeed !== undefined && rawMobileSpeed !== null && rawMobileSpeed !== "" && mobileScrollSpeed === null) {
+      return res.status(400).json({ error: "スマホ版おすすめ自動スクロールは1〜20の整数で指定してください。" });
+    }
+
+    const rawPcSpeed = req.body.pc_scroll_speed;
+    const pcScrollSpeed = rawPcSpeed === undefined || rawPcSpeed === null || rawPcSpeed === ""
+      ? null
+      : parseScrollSpeedValue(rawPcSpeed);
+    if (rawPcSpeed !== undefined && rawPcSpeed !== null && rawPcSpeed !== "" && pcScrollSpeed === null) {
+      return res.status(400).json({ error: "PC版おすすめ自動スクロールは1〜20の整数で指定してください。" });
+    }
+
     const parsedLines = parseEditorLines(req.body);
     if (parsedLines.error) {
       return res.status(400).json({ error: parsedLines.error });
@@ -643,12 +684,22 @@ app.put("/api/songs/:id/editor", (req, res) => {
     }
 
     const existing = db.prepare(
-      "SELECT id FROM songs WHERE id = ?"
+      "SELECT id, basic_stroke, mobile_scroll_speed, pc_scroll_speed FROM songs WHERE id = ?"
     ).get(id);
 
     if (!existing) {
       return res.status(404).json({ error: "曲が見つかりません。" });
     }
+
+    const nextBasicStroke = basicStrokeTokens === null
+      ? (existing.basic_stroke || "")
+      : basicStrokeTokens.join("");
+    const nextMobileSpeed = rawMobileSpeed === undefined
+      ? existing.mobile_scroll_speed
+      : mobileScrollSpeed;
+    const nextPcSpeed = rawPcSpeed === undefined
+      ? existing.pc_scroll_speed
+      : pcScrollSpeed;
 
     const saveTransaction = db.transaction(() => {
       db.prepare(`
@@ -657,9 +708,12 @@ app.put("/api/songs/:id/editor", (req, res) => {
             artist = ?,
             capo = ?,
             my_capo = ?,
+            basic_stroke = ?,
+            mobile_scroll_speed = ?,
+            pc_scroll_speed = ?,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
-      `).run(title, artist, capo, myCapo, id);
+      `).run(title, artist, capo, myCapo, nextBasicStroke, nextMobileSpeed, nextPcSpeed, id);
 
       db.prepare(
         "DELETE FROM song_lines WHERE song_id = ?"

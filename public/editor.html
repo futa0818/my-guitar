@@ -41,6 +41,78 @@
               <input id="editorMyCapo" type="number" min="0" max="12" step="1" required>
             </div>
           </div>
+
+          <div class="basic-info-field">
+            <label for="editorMobileScrollSpeed">スマホ版</label>
+            <select id="editorMobileScrollSpeed" class="basic-info-select">
+              <option value="">未選択（—）</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8">8</option>
+              <option value="9">9</option>
+              <option value="10">10</option>
+              <option value="11">11</option>
+              <option value="12">12</option>
+              <option value="13">13</option>
+              <option value="14">14</option>
+              <option value="15">15</option>
+              <option value="16">16</option>
+              <option value="17">17</option>
+              <option value="18">18</option>
+              <option value="19">19</option>
+              <option value="20">20</option>
+            </select>
+          </div>
+
+          <div class="basic-info-field">
+            <label for="editorPcScrollSpeed">PC版</label>
+            <select id="editorPcScrollSpeed" class="basic-info-select">
+              <option value="">未選択（—）</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8">8</option>
+              <option value="9">9</option>
+              <option value="10">10</option>
+              <option value="11">11</option>
+              <option value="12">12</option>
+              <option value="13">13</option>
+              <option value="14">14</option>
+              <option value="15">15</option>
+              <option value="16">16</option>
+              <option value="17">17</option>
+              <option value="18">18</option>
+              <option value="19">19</option>
+              <option value="20">20</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="basic-stroke-block">
+          <span class="basic-stroke-label">基本ストローク</span>
+          <div class="inst-stroke-editor">
+            <div id="basicStrokePalette" class="inst-stroke-palette">
+              <button type="button" class="inst-stroke-btn" data-basic-stroke-token="⬆️" title="アップを追加">⬆️ アップ</button>
+              <button type="button" class="inst-stroke-btn" data-basic-stroke-token="⬇️" title="ダウンを追加">⬇️ ダウン</button>
+              <button type="button" class="inst-stroke-btn" data-basic-stroke-token="⇧" title="半アップを追加">⇧ 半アップ</button>
+              <button type="button" class="inst-stroke-btn" data-basic-stroke-token="⇩" title="半ダウンを追加">⇩ 半ダウン</button>
+              <button type="button" class="inst-stroke-btn" data-basic-stroke-token="◻︎" title="カラピッキングを追加">◻︎ カラピッキング</button>
+              <button type="button" class="inst-stroke-btn" data-basic-stroke-token="✖︎" title="ミュートを追加">✖︎ ミュート</button>
+              <button type="button" class="inst-stroke-btn" data-basic-stroke-token="｜" title="区切りを追加">｜ 区切り</button>
+              <button type="button" id="basicStrokeUndoButton" class="inst-stroke-util-btn" disabled>1つ戻す</button>
+              <button type="button" id="basicStrokeClearButton" class="inst-stroke-util-btn" disabled>クリア</button>
+            </div>
+            <div id="basicStrokeStrip" class="inst-stroke-strip" aria-label="基本ストローク記号の並び"></div>
+          </div>
         </div>
       </section>
 
