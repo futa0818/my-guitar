@@ -290,6 +290,15 @@
   color: #ffd0d0;
 }
 
+.inst-stroke-copy-btn:hover:not(:disabled),
+.inst-stroke-paste-btn:hover:not(:disabled),
+#basicStrokeCopyButton:hover:not(:disabled),
+#basicStrokePasteButton:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: #294331;
+  color: var(--color-primary);
+}
+
 .inst-stroke-util-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;

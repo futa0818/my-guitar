@@ -11,6 +11,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const pcScrollSpeedSelect = document.getElementById("editorPcScrollSpeed");
   const basicStrokeUndoButton = document.getElementById("basicStrokeUndoButton");
   const basicStrokeClearButton = document.getElementById("basicStrokeClearButton");
+  const basicStrokeCopyButton = document.getElementById("basicStrokeCopyButton");
+  const basicStrokePasteButton = document.getElementById("basicStrokePasteButton");
   const basicStrokeStrip = document.getElementById("basicStrokeStrip");
   const strokeInput = document.getElementById("editorStroke");
   const clearStrokeButton = document.getElementById("clearStrokeButton");
@@ -70,6 +72,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const MAX_FRET = 24;
 
   let basicStrokeTokens = [];
+  // アプリ内コピペ用の一時保存
+  let copiedStrokeTokens = [];
   let lines = [];
   // コード選択画面の対象
   let activeTarget = null;
@@ -120,6 +124,17 @@ document.addEventListener("DOMContentLoaded", () => {
     return [];
   }
 
+  function copyStrokeTokens(tokens, label = "ストローク") {
+    const normalized = normalizeStrokeTokens(tokens);
+    if (normalized.length === 0) return;
+
+    copiedStrokeTokens = [...normalized];
+    status.textContent = `${label}をコピーしました（${copiedStrokeTokens.length}個）`;
+
+    renderBasicStrokeEditor();
+    renderLines();
+  }
+
   function renderBasicStrokeEditor() {
     if (!basicStrokeStrip) return;
     basicStrokeTokens = normalizeStrokeTokens(basicStrokeTokens);
@@ -129,6 +144,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     if (basicStrokeClearButton) {
       basicStrokeClearButton.disabled = basicStrokeTokens.length === 0;
+    }
+    if (basicStrokeCopyButton) {
+      basicStrokeCopyButton.disabled = basicStrokeTokens.length === 0;
+    }
+    if (basicStrokePasteButton) {
+      basicStrokePasteButton.disabled = copiedStrokeTokens.length === 0;
+      basicStrokePasteButton.title = copiedStrokeTokens.length > 0
+        ? `コピーしたストローク（${copiedStrokeTokens.length}個）を追加して貼り付け`
+        : "先にストロークをコピーしてください";
     }
 
     basicStrokeStrip.replaceChildren();
@@ -441,6 +465,22 @@ document.addEventListener("DOMContentLoaded", () => {
       basicStrokeTokens = [];
       markDirty();
       renderBasicStrokeEditor();
+    });
+  }
+
+  if (basicStrokeCopyButton) {
+    basicStrokeCopyButton.addEventListener("click", () => {
+      copyStrokeTokens(basicStrokeTokens, "基本ストローク");
+    });
+  }
+
+  if (basicStrokePasteButton) {
+    basicStrokePasteButton.addEventListener("click", () => {
+      if (copiedStrokeTokens.length === 0) return;
+      basicStrokeTokens = [...basicStrokeTokens, ...copiedStrokeTokens];
+      markDirty();
+      renderBasicStrokeEditor();
+      status.textContent = "基本ストロークに追加して貼り付けました（未保存）";
     });
   }
 
@@ -948,7 +988,33 @@ document.addEventListener("DOMContentLoaded", () => {
       renderLines();
     });
 
-    palette.append(backspaceBtn, clearBtn);
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "inst-stroke-util-btn inst-stroke-copy-btn";
+    copyBtn.textContent = "コピー";
+    copyBtn.disabled = line.strokeTokens.length === 0;
+    copyBtn.title = "この行のストロークをコピー";
+    copyBtn.addEventListener("click", () => {
+      copyStrokeTokens(line.strokeTokens, `${lineIndex + 1}行目のストローク`);
+    });
+
+    const pasteBtn = document.createElement("button");
+    pasteBtn.type = "button";
+    pasteBtn.className = "inst-stroke-util-btn inst-stroke-paste-btn";
+    pasteBtn.textContent = "貼り付け";
+    pasteBtn.disabled = copiedStrokeTokens.length === 0;
+    pasteBtn.title = copiedStrokeTokens.length > 0
+      ? `コピーしたストローク（${copiedStrokeTokens.length}個）を追加して貼り付け`
+      : "先にストロークをコピーしてください";
+    pasteBtn.addEventListener("click", () => {
+      if (copiedStrokeTokens.length === 0) return;
+      line.strokeTokens = [...line.strokeTokens, ...copiedStrokeTokens];
+      markDirty();
+      renderLines();
+      status.textContent = `${lineIndex + 1}行目にストロークを追加して貼り付けました（未保存）`;
+    });
+
+    palette.append(backspaceBtn, clearBtn, copyBtn, pasteBtn);
 
     const scroll = document.createElement("div");
     scroll.className = "line-scroll";
